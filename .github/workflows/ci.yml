@@ -26,11 +26,15 @@ jobs:
       - run: npm test
 
   browser:
-    runs-on: ubuntu-latest
+    runs-on: ${{ matrix.os }}
     strategy:
       fail-fast: false
       matrix:
-        browser: [chromium, firefox, webkit]
+        include:
+          - { browser: chromium, os: ubuntu-latest }
+          # These use WebGL, which Firefox refuses on Linux runners without a GPU.
+          - { browser: firefox, os: macos-latest }
+          - { browser: webkit, os: macos-latest }
     env:
       BROWSER: ${{ matrix.browser }}
     steps:

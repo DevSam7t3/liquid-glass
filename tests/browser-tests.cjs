@@ -111,25 +111,31 @@ test(
   'focus/open springs grow, then shrink back',
   '<div id="Input"></div><div id="Textarea"></div><div id="Select"></div><div id="DatePicker"></div>',
   async (page) => {
-    const scale = (id) =>
-      page.evaluate((i) => {
-        const m = /scale\(([\d.]+)/.exec(document.getElementById(i).style.transform);
-        return m ? Number(m[1]) : 1;
-      }, id);
+    // Waits for the result, since slow machines draw few frames per second.
+    const scaleIs = (id, min, max, message) =>
+      page
+        .waitForFunction(
+          ([i, lo, hi]) => {
+            const m = /scale\(([\d.]+)/.exec(document.getElementById(i).style.transform);
+            const v = m ? Number(m[1]) : 1;
+            return v > lo && v < hi;
+          },
+          [id, min, max],
+          { timeout: 8000 },
+        )
+        .catch(() => assert.fail(`${id} ${message}`));
     for (const id of ['Input', 'Textarea', 'Select', 'DatePicker']) {
       await page.evaluate((i) => {
         window.h = LiquidGlass['createLiquid' + i]('#' + i);
         if (i === 'DatePicker') window.h.open();
         else document.querySelector(`#${i} :is(input,textarea,select)`).focus();
       }, id);
-      await page.waitForTimeout(700);
-      assert.ok((await scale(id)) > 1.01, `${id} did not grow`);
+      await scaleIs(id, 1.01, 1.2, 'did not grow');
       await page.evaluate((i) => {
         if (i === 'DatePicker') window.h.close();
         else document.activeElement.blur();
       }, id);
-      await page.waitForTimeout(700);
-      assert.ok(Math.abs((await scale(id)) - 1) < 0.005, `${id} did not shrink back`);
+      await scaleIs(id, 0.995, 1.005, 'did not shrink back');
     }
   },
 );
