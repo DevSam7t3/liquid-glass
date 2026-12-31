@@ -18,7 +18,9 @@ const center = async (page, selector) => {
 /** Pages load the UMD bundle, or `script` (source text) when given. */
 async function run(title, script) {
   console.log(`liquid-glass — ${title} (${BROWSER})\n`);
-  const browser = await playwright[BROWSER].launch();
+  // CI machines have no GPU, and Firefox refuses WebGL there unless told otherwise.
+  const firefoxUserPrefs = BROWSER === 'firefox' ? { 'webgl.force-enabled': true } : undefined;
+  const browser = await playwright[BROWSER].launch({ firefoxUserPrefs });
   let failed = 0;
   // One page at a time: background tabs do not get animation frames.
   for (const { name, html, fn } of tests) {

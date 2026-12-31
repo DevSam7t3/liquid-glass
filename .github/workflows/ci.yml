@@ -32,8 +32,8 @@ jobs:
       matrix:
         include:
           - { browser: chromium, os: ubuntu-latest }
-          # These use WebGL, which Firefox refuses on Linux runners without a GPU.
-          - { browser: firefox, os: macos-latest }
+          - { browser: firefox, os: ubuntu-latest }
+          # Closest to real Safari.
           - { browser: webkit, os: macos-latest }
     env:
       BROWSER: ${{ matrix.browser }}
