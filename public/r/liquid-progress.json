@@ -1,0 +1,16 @@
+{
+  "$schema": "https://ui.shadcn.com/schema/registry-item.json",
+  "name": "liquid-progress",
+  "title": "Progress",
+  "description": "Progress bar.",
+  "dependencies": ["@avenra/liquid-glass@^2.0.0"],
+  "files": [
+    {
+      "path": "registry/components/progress/index.tsx",
+      "content": "'use client';\n\nimport * as React from 'react';\nimport { LiquidProgress as Base, type LiquidProgressProps } from '@avenra/liquid-glass/react';\nimport '@avenra/liquid-glass/styles';\n\nexport type { LiquidProgressProps };\n\n/** Progress bar. Set your project's defaults before {...props}. */\nexport const LiquidProgress = React.forwardRef<HTMLElement, LiquidProgressProps>((props, ref) => (\n  <Base ref={ref} {...props} />\n));\n\nLiquidProgress.displayName = 'LiquidProgress';\n",
+      "type": "registry:ui",
+      "target": "@components/ui/liquid-progress.tsx"
+    }
+  ],
+  "type": "registry:ui"
+}

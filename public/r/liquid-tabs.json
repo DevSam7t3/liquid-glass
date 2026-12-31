@@ -1,0 +1,16 @@
+{
+  "$schema": "https://ui.shadcn.com/schema/registry-item.json",
+  "name": "liquid-tabs",
+  "title": "Tabs",
+  "description": "Tabs or a segmented control.",
+  "dependencies": ["@avenra/liquid-glass@^2.0.0"],
+  "files": [
+    {
+      "path": "registry/components/tabs/index.tsx",
+      "content": "'use client';\n\nimport * as React from 'react';\nimport { LiquidTabs as Base, type LiquidTabsProps } from '@avenra/liquid-glass/react';\nimport '@avenra/liquid-glass/styles';\n\nexport type { LiquidTabsProps };\n\n/** Tabs or a segmented control. Set your project's defaults before {...props}. */\nexport const LiquidTabs = React.forwardRef<HTMLElement, LiquidTabsProps>((props, ref) => (\n  <Base ref={ref} {...props} />\n));\n\nLiquidTabs.displayName = 'LiquidTabs';\n",
+      "type": "registry:ui",
+      "target": "@components/ui/liquid-tabs.tsx"
+    }
+  ],
+  "type": "registry:ui"
+}

@@ -1,0 +1,16 @@
+{
+  "$schema": "https://ui.shadcn.com/schema/registry-item.json",
+  "name": "liquid-input",
+  "title": "Input",
+  "description": "Single-line text field.",
+  "dependencies": ["@avenra/liquid-glass@^2.0.0"],
+  "files": [
+    {
+      "path": "registry/components/input/index.tsx",
+      "content": "'use client';\n\nimport * as React from 'react';\nimport { LiquidInput as Base, type LiquidInputProps } from '@avenra/liquid-glass/react';\nimport '@avenra/liquid-glass/styles';\n\nexport type { LiquidInputProps };\n\n/** Single-line text field. Set your project's defaults before {...props}. */\nexport const LiquidInput = React.forwardRef<HTMLElement, LiquidInputProps>((props, ref) => (\n  <Base ref={ref} {...props} />\n));\n\nLiquidInput.displayName = 'LiquidInput';\n",
+      "type": "registry:ui",
+      "target": "@components/ui/liquid-input.tsx"
+    }
+  ],
+  "type": "registry:ui"
+}

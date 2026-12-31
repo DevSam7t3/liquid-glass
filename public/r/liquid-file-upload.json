@@ -1,0 +1,16 @@
+{
+  "$schema": "https://ui.shadcn.com/schema/registry-item.json",
+  "name": "liquid-file-upload",
+  "title": "File Upload",
+  "description": "Drop zone for files.",
+  "dependencies": ["@avenra/liquid-glass@^2.0.0"],
+  "files": [
+    {
+      "path": "registry/components/file-upload/index.tsx",
+      "content": "'use client';\n\nimport * as React from 'react';\nimport { LiquidFileUpload as Base, type LiquidFileUploadProps } from '@avenra/liquid-glass/react';\nimport '@avenra/liquid-glass/styles';\n\nexport type { LiquidFileUploadProps };\n\n/** Drop zone for files. Set your project's defaults before {...props}. */\nexport const LiquidFileUpload = React.forwardRef<HTMLElement, LiquidFileUploadProps>(\n  (props, ref) => <Base ref={ref} {...props} />,\n);\n\nLiquidFileUpload.displayName = 'LiquidFileUpload';\n",
+      "type": "registry:ui",
+      "target": "@components/ui/liquid-file-upload.tsx"
+    }
+  ],
+  "type": "registry:ui"
+}

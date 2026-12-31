@@ -15,10 +15,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `renderer` option to force `'svg'`, `'webgl'` or `'blur'`
 - `dispersion` option for colour fringing at the rim, in both renderers
 - `createLiquidCard()`, `createLiquidDialog()`, `createLiquidTabs()` and `createLiquidNavbar()`, with React components for each
+- shadcn registry: all 19 components, up from three
 - `init()` reads `data-liquid-card`, `data-liquid-dialog` and `data-liquid-navbar`, plus `data-backdrop`, `data-renderer` and `data-dispersion`
 
 ### Changed
 
+- The shadcn button, slider and switch now build on the React package and share its props. Files already copied into a project are not affected
 - **Breaking:** the unused `.lg-clone` and `.lg-clone-world` elements and their CSS are gone
 - **Breaking:** where the SVG filter is not used, its `<svg>` is no longer added to the element
 - Browsers that only show the blur no longer compute refraction maps

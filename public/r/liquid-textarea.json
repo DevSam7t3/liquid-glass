@@ -1,0 +1,16 @@
+{
+  "$schema": "https://ui.shadcn.com/schema/registry-item.json",
+  "name": "liquid-textarea",
+  "title": "Textarea",
+  "description": "Multi-line text field that grows.",
+  "dependencies": ["@avenra/liquid-glass@^2.0.0"],
+  "files": [
+    {
+      "path": "registry/components/textarea/index.tsx",
+      "content": "'use client';\n\nimport * as React from 'react';\nimport { LiquidTextarea as Base, type LiquidTextareaProps } from '@avenra/liquid-glass/react';\nimport '@avenra/liquid-glass/styles';\n\nexport type { LiquidTextareaProps };\n\n/** Multi-line text field that grows. Set your project's defaults before {...props}. */\nexport const LiquidTextarea = React.forwardRef<HTMLElement, LiquidTextareaProps>((props, ref) => (\n  <Base ref={ref} {...props} />\n));\n\nLiquidTextarea.displayName = 'LiquidTextarea';\n",
+      "type": "registry:ui",
+      "target": "@components/ui/liquid-textarea.tsx"
+    }
+  ],
+  "type": "registry:ui"
+}
