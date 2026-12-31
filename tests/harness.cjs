@@ -20,7 +20,11 @@ async function run(title, script) {
   console.log(`liquid-glass — ${title} (${BROWSER})\n`);
   // CI machines have no GPU, and Firefox refuses WebGL there unless told otherwise.
   const firefoxUserPrefs = BROWSER === 'firefox' ? { 'webgl.force-enabled': true } : undefined;
-  const browser = await playwright[BROWSER].launch({ firefoxUserPrefs });
+  // Headless Firefox on Linux has no WebGL at all, so CI sets HEADED and a virtual display.
+  const browser = await playwright[BROWSER].launch({
+    headless: !process.env.HEADED,
+    firefoxUserPrefs,
+  });
   let failed = 0;
   // One page at a time: background tabs do not get animation frames.
   for (const { name, html, fn } of tests) {
