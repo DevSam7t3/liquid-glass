@@ -7,6 +7,34 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.3.0] - 2026-12-31
+
+### Added
+
+- `@avenra/liquid-glass/react`: React components for all 15 factories, with controlled and uncontrolled values, `ref`, `handleRef`, StrictMode and server rendering support
+- Form support: `name`, `required` and `disabled` options, form reset, and `id` for the inner field of input, textarea, select and file upload
+- `disabled` property on the handle of every interactive component
+- Keyboard control for switch, slider, dial and date picker, and ARIA roles and states for every component
+- `ariaLabel` option
+- `data-lg-theme="light"`, `"dark"` and `"auto"`, plus the `--lg-fg`, `--lg-popup`, `--lg-well` and `--lg-focus` properties
+- Visible keyboard focus rings
+- `init()` reads `data-name`, `data-required`, `data-disabled`, `data-id`, `data-aria-label` and `data-autocomplete`
+
+### Changed
+
+- Arrow keys in a radio group now select the option they move to, as native radio buttons do
+- `--lg-tint`, `--lg-border` and the `--lg-shadow-*` properties now take effect. Their defaults changed to "off", so nothing looks different unless you set them
+- Components jump to their end state when the system asks for reduced motion
+
+### Fixed
+
+- Animations no longer run twice as fast on 120 Hz screens
+- The date picker reopens on the selected month
+- Dropped files respect `accept` and `multiple`, and are submitted with the form
+- Tooltips can be dismissed with Escape
+- Input, select, textarea, date picker and tooltip have rounded corners in CSS too, so tints and borders follow the glass shape
+- README option tables render correctly
+
 ## [1.2.1] - 2026-12-31
 
 ### Fixed
@@ -76,7 +104,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Spring physics engine (`Spring` class) exposed as a low-level export
 - Full low-level API: `compute1D`, `compute2D`, `computeSpecular`, `buildMaps`, `createFilterSVG`, `setScale`
 
-[unreleased]: https://github.com/DevSam7t3/liquid-glass/compare/v1.2.1...HEAD
+[unreleased]: https://github.com/DevSam7t3/liquid-glass/compare/v1.3.0...HEAD
+[1.3.0]: https://github.com/DevSam7t3/liquid-glass/compare/v1.2.1...v1.3.0
 [1.2.1]: https://github.com/DevSam7t3/liquid-glass/compare/v1.2.0...v1.2.1
 [1.2.0]: https://github.com/DevSam7t3/liquid-glass/compare/v1.1.0...v1.2.0
 [1.1.0]: https://github.com/DevSam7t3/liquid-glass/compare/v1.0.0...v1.1.0

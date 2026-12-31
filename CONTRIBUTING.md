@@ -72,7 +72,7 @@ src/              TypeScript source
   index.ts        Public re-exports
 styles/           CSS (custom properties, component base styles)
 dist/             Built output — generated, not committed
-tests/            run-tests.cjs (math, packaging) and browser-tests.cjs (components)
+tests/            run-tests.cjs (Node), browser-tests.cjs (components), react-tests.cjs
 demo/             Standalone HTML showcase
 ```
 

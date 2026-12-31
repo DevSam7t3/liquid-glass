@@ -28,6 +28,9 @@ export { init } from './init.js';
 export type {
   // Options
   GlassOptions,
+  ControlOptions,
+  FieldOptions,
+  NativeFieldOptions,
   LiquidGlassOptions,
   LiquidButtonOptions,
   LiquidSwitchOptions,

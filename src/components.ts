@@ -1,7 +1,9 @@
 import { EventEmitter } from './emitter.js';
 import { createLiquidGlass, resolveEl } from './core.js';
 import { Spring } from './spring.js';
-import { supportsBackdropFilter } from './filter.js';
+import { createAnimator, type Animator } from './animate.js';
+import { ControlHandle, createFormProxy, markDisabled, onFormReset, setAttrs } from './control.js';
+import { nextFilterId, supportsBackdropFilter } from './filter.js';
 import type {
   LiquidButtonHandle,
   LiquidButtonEventMap,
@@ -50,14 +52,55 @@ import type {
   LiquidGlassHandle,
 } from './types.js';
 
-const DT = 1 / 60;
-
 /** @internal — internal glass methods not on the public LiquidGlassHandle interface */
 interface GlassInternals {
   _setScale(s: number): void;
   _getMaxDisp(): number;
 }
 type InternalGlass = LiquidGlassHandle & GlassInternals;
+
+// ─── Native field helpers ────────────────────────────────────────────────────
+
+/**
+ * Name a wrapped native field. A label on the host element moves to the field, because
+ * the field is what gets focus.
+ */
+function labelField(
+  host: Element,
+  field: HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement,
+  opts: { id?: string; name?: string; required: boolean; ariaLabel?: string; placeholder: string },
+): () => void {
+  if (opts.id) field.id = opts.id;
+  if (opts.name) field.name = opts.name;
+  field.required = opts.required;
+  const labelledBy = host.getAttribute('aria-labelledby');
+  const hostLabel = host.getAttribute('aria-label');
+  const label = opts.ariaLabel ?? hostLabel;
+  if (label) field.setAttribute('aria-label', label);
+  else if (labelledBy) field.setAttribute('aria-labelledby', labelledBy);
+  // With an id, a <label for> names the field, and aria-label would override it.
+  else if (!opts.id && opts.placeholder) field.setAttribute('aria-label', opts.placeholder);
+  host.removeAttribute('aria-label');
+  host.removeAttribute('aria-labelledby');
+  return () => {
+    if (hostLabel !== null) host.setAttribute('aria-label', hostLabel);
+    if (labelledBy !== null) host.setAttribute('aria-labelledby', labelledBy);
+  };
+}
+
+/** Same rules as `<input accept>`, which browsers do not apply to dropped files. */
+function matchesAccept(file: File, accept: string): boolean {
+  const rules = accept
+    .split(',')
+    .map((r) => r.trim().toLowerCase())
+    .filter(Boolean);
+  if (rules.length === 0) return true;
+  const type = file.type.toLowerCase();
+  return rules.some((r) => {
+    if (r.startsWith('.')) return file.name.toLowerCase().endsWith(r);
+    return r.endsWith('/*') ? type.startsWith(r.slice(0, -1)) : type === r;
+  });
+}
 
 // ─── DOM event-listener tracker (auto-cleanup) ───────────────────────────────
 
@@ -87,7 +130,7 @@ function decimalsOf(n: number): number {
 // ─────────────────────────────────────────────────────────────────────────────
 
 class LiquidButtonHandleImpl
-  extends EventEmitter<LiquidButtonEventMap>
+  extends ControlHandle<LiquidButtonEventMap>
   implements LiquidButtonHandle
 {
   readonly element: Element;
@@ -116,10 +159,18 @@ export function createLiquidButton(
   options: LiquidButtonOptions = {},
 ): LiquidButtonHandle {
   const el = resolveEl(target);
-  const { label, ...glassOpts } = options;
+  const { label, disabled = false, ariaLabel, ...glassOpts } = options;
 
   el.classList.add('lg-button');
   if (!el.hasAttribute('type') && el.tagName === 'BUTTON') el.setAttribute('type', 'button');
+
+  // Anything that is not natively a button needs the role, focus and keys added.
+  const native = /^(BUTTON|A|INPUT|SUMMARY)$/.test(el.tagName);
+  const restoreAttrs = setAttrs(el, {
+    'aria-label': ariaLabel,
+    role: native ? null : 'button',
+    tabindex: native ? null : (el.getAttribute('tabindex') ?? '0'),
+  });
 
   let labelSpan = el.querySelector<HTMLSpanElement>('.lg-button-text');
   const ownsLabel = !labelSpan;
@@ -146,17 +197,16 @@ export function createLiquidButton(
     rs: new Spring(0.8, 300, 20),
   };
   let hover = false,
-    pressed = false,
-    af: number | null = null;
+    pressed = false;
 
-  function loop() {
+  const anim = createAnimator(Object.values(sp), (dt) => {
     sp.sc.setTarget(pressed ? 0.9 : hover ? 1.05 : 1);
     sp.sd.setTarget(pressed ? 2 : hover ? 16 : 8);
     sp.rs.setTarget(pressed ? 1.5 : hover ? 1.2 : 0.8);
 
-    const sc = sp.sc.update(DT),
-      sd = sp.sd.update(DT),
-      rs = sp.rs.update(DT);
+    const sc = sp.sc.update(dt),
+      sd = sp.sd.update(dt),
+      rs = sp.rs.update(dt);
     (el as HTMLElement).style.transform = `scale(${sc})`;
     glass._setScale(glass._getMaxDisp() * rs);
 
@@ -166,27 +216,39 @@ export function createLiquidButton(
         `0 ${sd}px ${sd * 3}px rgba(0,0,0,.4),` +
         `inset 0 2px 4px rgba(255,255,255,.2),` +
         `inset 0 -2px 6px rgba(0,0,0,.4),` +
-        `inset 0 0 12px rgba(255,255,255,.1)`;
-
-    if (!Object.values(sp).every((s) => s.isSettled())) af = requestAnimationFrame(loop);
-    else af = null;
-  }
-  function kick() {
-    if (!af) af = requestAnimationFrame(loop);
-  }
+        `inset 0 0 12px rgba(255,255,255,.1),` +
+        `inset 0 0 0 1px var(--lg-border)`;
+  });
+  const kick = anim.kick;
 
   const ev = makeCleanupTracker();
 
   const handle = new LiquidButtonHandleImpl(el, labelSpan, () => {
-    if (af !== null) cancelAnimationFrame(af);
+    anim.stop();
     glass.destroy();
     ev.runAll();
     if (ownsLabel) labelSpan?.remove();
-    el.classList.remove('lg-button');
+    el.classList.remove('lg-button', 'lg-disabled');
+    restoreAttrs();
     (el as HTMLElement).style.transform = '';
   });
 
-  ev.add(el, 'click', (e) => handle._emit('click', e as MouseEvent));
+  ev.add(el, 'click', (e) => {
+    if (handle.disabled) {
+      e.preventDefault();
+      e.stopImmediatePropagation();
+      return;
+    }
+    handle._emit('click', e as MouseEvent);
+  });
+  if (!native) {
+    ev.add(el, 'keydown', (e) => {
+      const { key } = e as KeyboardEvent;
+      if (key !== 'Enter' && key !== ' ') return;
+      e.preventDefault();
+      (el as HTMLElement).click();
+    });
+  }
   ev.add(el, 'mouseenter', (e) => {
     hover = true;
     handle._emit('mouseenter', e as MouseEvent);
@@ -224,7 +286,17 @@ export function createLiquidButton(
   ev.add(el, 'touchend', releaseTouch);
   ev.add(el, 'touchcancel', releaseTouch);
 
-  af = requestAnimationFrame(loop);
+  handle._bindDisabled(
+    (v) => {
+      if ('disabled' in el) (el as HTMLButtonElement).disabled = v;
+      markDisabled(el, native ? null : el, v);
+      hover = pressed = false;
+      kick();
+    },
+    disabled || !!(el as HTMLButtonElement).disabled,
+  );
+
+  kick();
   return handle;
 }
 
@@ -233,7 +305,7 @@ export function createLiquidButton(
 // ─────────────────────────────────────────────────────────────────────────────
 
 class LiquidSwitchHandleImpl
-  extends EventEmitter<LiquidSwitchEventMap>
+  extends ControlHandle<LiquidSwitchEventMap>
   implements LiquidSwitchHandle
 {
   readonly element: Element;
@@ -276,7 +348,23 @@ export function createLiquidSwitch(
   options: LiquidSwitchOptions = {},
 ): LiquidSwitchHandle {
   const el = resolveEl(target);
-  const { checked: initialChecked = false, ...glassOpts } = options;
+  const {
+    checked: initialChecked = false,
+    name,
+    value: formValue = 'on',
+    required,
+    disabled = false,
+    ariaLabel,
+    ...glassOpts
+  } = options;
+
+  el.classList.add('lg-switch');
+  const restoreAttrs = setAttrs(el, {
+    role: 'switch',
+    tabindex: '0',
+    'aria-checked': String(!!initialChecked),
+    'aria-label': ariaLabel,
+  });
 
   const TW = 160,
     TH = 67,
@@ -318,20 +406,19 @@ export function createLiquidSwitch(
     tc: new Spring(state.chk ? 1 : 0, 1000, 80),
     sr: new Spring(0.4, 100, 10),
   };
-  let af: number | null = null;
   const useBackdrop = supportsBackdropFilter();
 
-  function loop() {
+  const anim = createAnimator(Object.values(sp), (dt) => {
     if (!state.pd) sp.xr.setTarget(state.chk ? 1 : 0);
     sp.sc.setTarget(state.pd ? SA : SR);
     sp.bo.setTarget(state.pd ? 0.1 : 1);
     sp.sr.setTarget(state.pd ? 0.9 : 0.4);
     sp.tc.setTarget(state.pd ? (state.xr > 0.5 ? 1 : 0) : state.chk ? 1 : 0);
 
-    const xr = sp.xr.update(DT),
-      sc = sp.sc.update(DT),
-      bo = sp.bo.update(DT),
-      tc = sp.tc.update(DT);
+    const xr = sp.xr.update(dt),
+      sc = sp.sc.update(dt),
+      bo = sp.bo.update(dt),
+      tc = sp.tc.update(dt);
 
     (thumb as HTMLElement).style.left = -ro + (TH - H * SR) / 2 + xr * tr + 'px';
     (thumb as HTMLElement).style.transform = `translateY(-50%) scale(${sc})`;
@@ -347,28 +434,38 @@ export function createLiquidSwitch(
 
     const cloneEl = thumb.querySelector<HTMLElement>('.lg-clone');
     if (cloneEl && !useBackdrop) cloneEl.style.opacity = String(1 - bo);
-    glass._setScale(glass._getMaxDisp() * sp.sr.update(DT));
-
-    if (!Object.values(sp).every((s) => s.isSettled())) af = requestAnimationFrame(loop);
-    else af = null;
-  }
-  function kick() {
-    if (!af) af = requestAnimationFrame(loop);
-  }
+    glass._setScale(glass._getMaxDisp() * sp.sr.update(dt));
+  });
+  const kick = anim.kick;
 
   function setChecked(v: boolean, emit: boolean) {
     state.chk = v;
+    el.setAttribute('aria-checked', String(v));
+    proxy?.sync(formValue, v);
     if (emit) handle._emit('change', { checked: state.chk, element: el });
     kick();
   }
 
+  const proxy = createFormProxy({
+    host: el,
+    type: 'checkbox',
+    name,
+    required,
+    focus: () => (el as HTMLElement).focus(),
+    onReset: () => setChecked(!!initialChecked, false),
+  });
+  proxy?.sync(formValue, state.chk);
+
   const ev = makeCleanupTracker();
 
   const handle = new LiquidSwitchHandleImpl(el, state, setChecked, () => {
-    if (af !== null) cancelAnimationFrame(af);
+    anim.stop();
     glass.destroy();
     ev.runAll();
     track.remove();
+    proxy?.destroy();
+    el.classList.remove('lg-switch', 'lg-disabled');
+    restoreAttrs();
   });
 
   ev.add(thumb, 'mousedown', (e: Event) => {
@@ -435,7 +532,21 @@ export function createLiquidSwitch(
     if (e.target === track) setChecked(!state.chk, true);
   });
 
-  af = requestAnimationFrame(loop);
+  ev.add(el, 'keydown', (e: Event) => {
+    const { key } = e as KeyboardEvent;
+    if (handle.disabled || (key !== ' ' && key !== 'Enter')) return;
+    e.preventDefault();
+    setChecked(!state.chk, true);
+  });
+
+  handle._bindDisabled((v) => {
+    markDisabled(el, el, v);
+    proxy?.setDisabled(v);
+    state.pd = false;
+    kick();
+  }, disabled);
+
+  kick();
   return handle;
 }
 
@@ -444,7 +555,7 @@ export function createLiquidSwitch(
 // ─────────────────────────────────────────────────────────────────────────────
 
 class LiquidSliderHandleImpl
-  extends EventEmitter<LiquidSliderEventMap>
+  extends ControlHandle<LiquidSliderEventMap>
   implements LiquidSliderHandle
 {
   readonly element: Element;
@@ -481,7 +592,16 @@ export function createLiquidSlider(
   options: LiquidSliderOptions = {},
 ): LiquidSliderHandle {
   const el = resolveEl(target);
-  const { min = 0, max = 100, value: initial = 50, step = 1, ...glassOpts } = options;
+  const {
+    min = 0,
+    max = 100,
+    value: initial = 50,
+    step = 1,
+    name,
+    disabled = false,
+    ariaLabel,
+    ...glassOpts
+  } = options;
 
   const TW = 330,
     W = 90,
@@ -530,47 +650,66 @@ export function createLiquidSlider(
     bo: new Spring(1, 2000, 80),
     sr: new Spring(0.4, 100, 10),
   };
-  let af: number | null = null;
   const useBackdrop = supportsBackdropFilter();
 
   function layout() {
-    const pct = (current - min) / (max - min);
+    const pct = max > min ? (current - min) / (max - min) : 0;
+    el.setAttribute('aria-valuenow', String(current));
+    proxy?.sync(String(current));
     fill.style.width = pct * 100 + '%';
     (thumb as HTMLElement).style.left = (W * SR) / 2 + pct * (TW - W * SR) - W / 2 + 'px';
   }
 
-  function loop() {
+  const anim = createAnimator(Object.values(sp), (dt) => {
     sp.sc.setTarget(dragging ? 1.0 : SR);
     sp.bo.setTarget(dragging ? 0.1 : 1);
     sp.sr.setTarget(dragging ? 0.9 : 0.4);
 
-    const sc = sp.sc.update(DT),
-      bo = sp.bo.update(DT);
+    const sc = sp.sc.update(dt),
+      bo = sp.bo.update(dt);
     (thumb as HTMLElement).style.transform = `scale(${sc})`;
     (thumb as HTMLElement).style.backgroundColor = `rgba(255,255,255,${bo})`;
     const cloneEl = thumb.querySelector<HTMLElement>('.lg-clone');
     if (cloneEl && !useBackdrop) cloneEl.style.opacity = String(1 - bo);
-    glass._setScale(glass._getMaxDisp() * sp.sr.update(DT));
-
-    if (!Object.values(sp).every((s) => s.isSettled())) af = requestAnimationFrame(loop);
-    else af = null;
-  }
-  function kick() {
-    if (!af) af = requestAnimationFrame(loop);
-  }
+    glass._setScale(glass._getMaxDisp() * sp.sr.update(dt));
+  });
+  const kick = anim.kick;
 
   function fromClientX(clientX: number) {
     const rect = track.getBoundingClientRect();
     const halfW = (W * SR) / 2;
     const pct = Math.min(1, Math.max(0, (clientX - rect.left - halfW) / (TW - W * SR)));
-    const next = clampStep(min + pct * (max - min));
-    if (next !== current) {
-      current = next;
-      (handle as LiquidSliderHandleImpl)._updateCurrent(current);
-      layout();
-      handle._emit('input', { value: current, element: el });
-    }
+    moveTo(min + pct * (max - min));
   }
+
+  /** User-driven change. Returns whether the value moved. */
+  function moveTo(v: number): boolean {
+    const next = clampStep(v);
+    if (next === current) return false;
+    current = next;
+    handle._updateCurrent(current);
+    layout();
+    handle._emit('input', { value: current, element: el });
+    return true;
+  }
+
+  const restoreAttrs = setAttrs(el, {
+    role: 'slider',
+    tabindex: '0',
+    'aria-valuemin': String(min),
+    'aria-valuemax': String(max),
+    'aria-valuenow': String(current),
+    'aria-label': ariaLabel,
+  });
+  const proxy = createFormProxy({
+    host: el,
+    type: 'text',
+    name,
+    focus: () => (el as HTMLElement).focus(),
+    onReset: () => {
+      handle.value = initial;
+    },
+  });
 
   const ev = makeCleanupTracker();
 
@@ -583,17 +722,20 @@ export function createLiquidSlider(
       layout();
     },
     () => {
-      if (af !== null) cancelAnimationFrame(af);
+      anim.stop();
       glass.destroy();
       ev.runAll();
       track.remove();
       thumb.remove();
-      el.classList.remove('lg-slider');
+      proxy?.destroy();
+      el.classList.remove('lg-slider', 'lg-disabled');
+      restoreAttrs();
     },
   );
 
   ev.add(thumb, 'pointerdown', (e: Event) => {
     e.preventDefault();
+    (el as HTMLElement).focus({ preventScroll: true });
     dragging = true;
     (thumb as HTMLElement).setPointerCapture((e as PointerEvent).pointerId);
     kick();
@@ -602,6 +744,7 @@ export function createLiquidSlider(
     const pe = e as PointerEvent;
     if (pe.button !== 0) return;
     pe.preventDefault();
+    (el as HTMLElement).focus({ preventScroll: true });
     dragging = true;
     fromClientX(pe.clientX);
     kick();
@@ -618,8 +761,34 @@ export function createLiquidSlider(
   ev.add(window, 'pointerup', endDrag);
   ev.add(window, 'pointercancel', endDrag);
 
+  ev.add(el, 'keydown', (e: Event) => {
+    if (handle.disabled) return;
+    const page = Math.max(step, (max - min) / 10);
+    const targets: Record<string, number> = {
+      ArrowRight: current + step,
+      ArrowUp: current + step,
+      ArrowLeft: current - step,
+      ArrowDown: current - step,
+      PageUp: current + page,
+      PageDown: current - page,
+      Home: min,
+      End: max,
+    };
+    const target = targets[(e as KeyboardEvent).key];
+    if (target === undefined) return;
+    e.preventDefault();
+    if (moveTo(target)) handle._emit('change', { value: current, element: el });
+  });
+
+  handle._bindDisabled((v) => {
+    markDisabled(el, el, v);
+    proxy?.setDisabled(v);
+    dragging = false;
+    kick();
+  }, disabled);
+
   layout();
-  af = requestAnimationFrame(loop);
+  kick();
   return handle;
 }
 
@@ -691,26 +860,21 @@ export function createLiquidCursor(
     my = 0,
     inside = false,
     pressed = false,
-    hovering = false,
-    af: number | null = null;
+    hovering = false;
 
-  function loop() {
+  const anim = createAnimator(Object.values(sp), (dt) => {
     sp.x.setTarget(mx);
     sp.y.setTarget(my);
     sp.sc.setTarget(pressed ? 0.7 : hovering ? 1.6 : 1.0);
-    const cx = sp.x.update(DT),
-      cy = sp.y.update(DT),
-      cs = sp.sc.update(DT);
+    const cx = sp.x.update(dt),
+      cy = sp.y.update(dt),
+      cs = sp.sc.update(dt);
     const ox = cx - size / 2,
       oy = cy - size / 2;
     (cursor as HTMLElement).style.transform = `translate(${ox}px,${oy}px) scale(${cs})`;
     glass._setScale(glass._getMaxDisp() * cs);
-    if (inside && !Object.values(sp).every((s) => s.isSettled())) af = requestAnimationFrame(loop);
-    else af = null;
-  }
-  function kick() {
-    if (!af) af = requestAnimationFrame(loop);
-  }
+  });
+  const kick = anim.kick;
 
   const ev = makeCleanupTracker();
   ev.add(cont, 'mousemove', (e: Event) => {
@@ -748,7 +912,7 @@ export function createLiquidCursor(
   });
 
   return new LiquidCursorHandleImpl(cursor, () => {
-    if (af !== null) cancelAnimationFrame(af);
+    anim.stop();
     glass.destroy();
     ev.runAll();
     cursor.remove();
@@ -760,7 +924,10 @@ export function createLiquidCursor(
 // Liquid Input
 // ─────────────────────────────────────────────────────────────────────────────
 
-class LiquidInputHandleImpl extends EventEmitter<LiquidInputEventMap> implements LiquidInputHandle {
+class LiquidInputHandleImpl
+  extends ControlHandle<LiquidInputEventMap>
+  implements LiquidInputHandle
+{
   readonly element: Element;
   private readonly _input: HTMLInputElement;
   private readonly _cleanup: () => void;
@@ -798,7 +965,18 @@ export function createLiquidInput(
   options: LiquidInputOptions = {},
 ): LiquidInputHandle {
   const el = resolveEl(target);
-  const { placeholder = '', value: initVal = '', type = 'text', ...glassOpts } = options;
+  const {
+    placeholder = '',
+    value: initVal = '',
+    type = 'text',
+    autocomplete,
+    id,
+    name,
+    required = false,
+    disabled = false,
+    ariaLabel,
+    ...glassOpts
+  } = options;
 
   el.classList.add('lg-input-wrapper');
 
@@ -819,33 +997,31 @@ export function createLiquidInput(
   input.type = type;
   input.className = 'lg-input-field';
   input.placeholder = placeholder;
-  input.value = initVal;
+  input.defaultValue = initVal;
+  if (autocomplete) input.autocomplete = autocomplete as AutoFill;
+  const restoreAttrs = labelField(el, input, { id, name, required, ariaLabel, placeholder });
   el.appendChild(input);
 
   const sp = { sc: new Spring(1, 400, 20), sx: new Spring(1, 400, 25), sy: new Spring(1, 400, 25) };
-  let af: number | null = null;
 
-  function loop() {
+  const anim = createAnimator(Object.values(sp), (dt) => {
     sp.sx.setTarget(1);
     sp.sy.setTarget(1);
-    const s = sp.sc.update(DT),
-      sx = sp.sx.update(DT),
-      sy = sp.sy.update(DT);
+    const s = sp.sc.update(dt),
+      sx = sp.sx.update(dt),
+      sy = sp.sy.update(dt);
     (el as HTMLElement).style.transform = `scale(${s * sx}, ${s * sy})`;
     glass._setScale(glass._getMaxDisp() * s);
-    if (!Object.values(sp).every((s) => s.isSettled())) af = requestAnimationFrame(loop);
-    else af = null;
-  }
-  function kick() {
-    if (!af) af = requestAnimationFrame(loop);
-  }
+  });
+  const kick = anim.kick;
 
   const handle = new LiquidInputHandleImpl(el, input, () => {
-    if (af !== null) cancelAnimationFrame(af);
+    anim.stop();
     glass.destroy();
     ev.runAll();
     input.remove();
-    el.classList.remove('lg-input-wrapper');
+    el.classList.remove('lg-input-wrapper', 'lg-disabled');
+    restoreAttrs();
     (el as HTMLElement).style.transform = '';
   });
 
@@ -867,6 +1043,11 @@ export function createLiquidInput(
     handle._emit('input', { value: input.value, element: el });
   });
 
+  handle._bindDisabled((v) => {
+    input.disabled = v;
+    el.classList.toggle('lg-disabled', v);
+  }, disabled);
+
   return handle;
 }
 
@@ -874,7 +1055,7 @@ export function createLiquidInput(
 // Liquid Dial
 // ─────────────────────────────────────────────────────────────────────────────
 
-class LiquidDialHandleImpl extends EventEmitter<LiquidDialEventMap> implements LiquidDialHandle {
+class LiquidDialHandleImpl extends ControlHandle<LiquidDialEventMap> implements LiquidDialHandle {
   readonly element: Element;
   private _angle: number;
   private readonly _setAngle: (v: number) => void;
@@ -914,7 +1095,7 @@ export function createLiquidDial(
   options: LiquidDialOptions = {},
 ): LiquidDialHandle {
   const el = resolveEl(target);
-  const { value: initAngle = 0, ...glassOpts } = options;
+  const { value: initAngle = 0, name, disabled = false, ariaLabel, ...glassOpts } = options;
 
   el.classList.add('lg-dial');
 
@@ -947,20 +1128,51 @@ export function createLiquidDial(
     lastRaw = 0,
     dragging = false;
   const sp = { angle: new Spring(initAngle, 400, 30), scale: new Spring(1, 400, 20) };
-  let af: number | null = null;
 
-  function loop() {
+  const anim = createAnimator(Object.values(sp), (dt) => {
     sp.scale.setTarget(dragging ? 1.05 : 1);
-    const a = sp.angle.update(DT),
-      sc = sp.scale.update(DT);
+    const a = sp.angle.update(dt),
+      sc = sp.scale.update(dt);
     knob.style.transform = `scale(${sc})`;
     rotor.style.transform = `rotate(${a}deg)`;
     glass._setScale(glass._getMaxDisp() * sc);
-    if (!Object.values(sp).every((s) => s.isSettled())) af = requestAnimationFrame(loop);
-    else af = null;
+  });
+  const kick = anim.kick;
+
+  const restoreAttrs = setAttrs(el, {
+    role: 'slider',
+    tabindex: '0',
+    'aria-valuemin': '0',
+    'aria-valuemax': '360',
+    'aria-valuenow': '0',
+    'aria-valuetext': '',
+    'aria-label': ariaLabel,
+  });
+  const proxy = createFormProxy({
+    host: el,
+    type: 'text',
+    name,
+    focus: () => (el as HTMLElement).focus(),
+    onReset: () => {
+      handle.angle = initAngle;
+    },
+  });
+
+  function setAngle(v: number, emit: boolean) {
+    currentAngle = v;
+    sp.angle.setTarget(v);
+    handle._syncAngle(v);
+    announce();
+    if (emit) handle._emit('change', { angle: v, element: el });
+    kick();
   }
-  function kick() {
-    if (!af) af = requestAnimationFrame(loop);
+
+  /** The angle is unbounded (it counts turns), so assistive tech gets it within one turn. */
+  function announce() {
+    const shown = Math.round(((currentAngle % 360) + 360) % 360);
+    el.setAttribute('aria-valuenow', String(shown));
+    el.setAttribute('aria-valuetext', `${shown}°`);
+    proxy?.sync(String(currentAngle));
   }
 
   function angleFrom(e: PointerEvent) {
@@ -974,18 +1186,15 @@ export function createLiquidDial(
   const handle = new LiquidDialHandleImpl(
     el,
     initAngle,
-    (v) => {
-      currentAngle = v;
-      sp.angle.setTarget(v);
-      handle._syncAngle(v);
-      kick();
-    },
+    (v) => setAngle(v, false),
     () => {
-      if (af !== null) cancelAnimationFrame(af);
+      anim.stop();
       glass.destroy();
       ev.runAll();
       knob.remove();
-      el.classList.remove('lg-dial');
+      proxy?.destroy();
+      el.classList.remove('lg-dial', 'lg-disabled');
+      restoreAttrs();
     },
   );
 
@@ -1002,12 +1211,8 @@ export function createLiquidDial(
     let delta = raw - lastRaw;
     if (delta > 180) delta -= 360;
     if (delta < -180) delta += 360;
-    currentAngle += delta;
     lastRaw = raw;
-    sp.angle.setTarget(currentAngle);
-    handle._syncAngle(currentAngle);
-    handle._emit('change', { angle: currentAngle, element: el });
-    kick();
+    setAngle(currentAngle + delta, true);
   });
   const endDrag = () => {
     dragging = false;
@@ -1016,7 +1221,31 @@ export function createLiquidDial(
   ev.add(knob, 'pointerup', endDrag);
   ev.add(knob, 'pointercancel', endDrag);
 
-  af = requestAnimationFrame(loop);
+  ev.add(el, 'keydown', (e: Event) => {
+    if (handle.disabled) return;
+    const steps: Record<string, number> = {
+      ArrowRight: 5,
+      ArrowUp: 5,
+      ArrowLeft: -5,
+      ArrowDown: -5,
+      PageUp: 45,
+      PageDown: -45,
+    };
+    const { key } = e as KeyboardEvent;
+    if (key !== 'Home' && !(key in steps)) return;
+    e.preventDefault();
+    setAngle(key === 'Home' ? 0 : currentAngle + steps[key], true);
+  });
+
+  handle._bindDisabled((v) => {
+    markDisabled(el, el, v);
+    proxy?.setDisabled(v);
+    dragging = false;
+    kick();
+  }, disabled);
+
+  announce();
+  kick();
   return handle;
 }
 
@@ -1079,6 +1308,13 @@ export function createLiquidTooltip(
   const trigger = resolveEl(options.trigger);
   const { text = '', ...glassOpts } = options;
 
+  const id = el.id || nextFilterId('lg-tooltip');
+  const restoreAttrs = setAttrs(el, { id, role: 'tooltip' });
+  const describedBy = trigger.getAttribute('aria-describedby');
+  const restoreTrigger = setAttrs(trigger, {
+    'aria-describedby': describedBy ? `${describedBy} ${id}` : id,
+  });
+
   el.classList.add('lg-tooltip');
   const style = (el as HTMLElement).style;
   const originalStyle = {
@@ -1118,20 +1354,15 @@ export function createLiquidTooltip(
 
   let visible = false;
   const sp = { sc: new Spring(0.5, 400, 25), y: new Spring(20, 400, 25) };
-  let af: number | null = null;
 
-  function loop() {
-    const sc = sp.sc.update(DT),
-      y = sp.y.update(DT);
+  const anim = createAnimator(Object.values(sp), (dt) => {
+    const sc = sp.sc.update(dt),
+      y = sp.y.update(dt);
     (el as HTMLElement).style.transform = `translateX(-50%) translateY(${y}px) scale(${sc})`;
     (el as HTMLElement).style.opacity = String(Math.max(0, (sc - 0.5) * 2));
     glass._setScale(glass._getMaxDisp() * sc);
-    if (!Object.values(sp).every((s) => s.isSettled())) af = requestAnimationFrame(loop);
-    else af = null;
-  }
-  function kick() {
-    if (!af) af = requestAnimationFrame(loop);
-  }
+  });
+  const kick = anim.kick;
 
   function doShow() {
     sp.sc.setTarget(1);
@@ -1149,11 +1380,13 @@ export function createLiquidTooltip(
   }
 
   const handle = new LiquidTooltipHandleImpl(el, textEl, doShow, doHide, () => {
-    if (af !== null) cancelAnimationFrame(af);
+    anim.stop();
     glass.destroy();
     ev.runAll();
     if (ownsText) textEl.remove();
     el.classList.remove('lg-tooltip');
+    restoreAttrs();
+    restoreTrigger();
     Object.assign(style, originalStyle);
   });
   (handle as LiquidTooltipHandleImpl).toggle = function () {
@@ -1170,12 +1403,15 @@ export function createLiquidTooltip(
   ev.add(trigger, 'mouseleave', doHide as EventListener);
   ev.add(trigger, 'focus', doShow as EventListener);
   ev.add(trigger, 'blur', doHide as EventListener);
+  ev.add(document, 'keydown', (e: Event) => {
+    if (visible && (e as KeyboardEvent).key === 'Escape') doHide();
+  });
 
   // Start hidden
   (el as HTMLElement).style.opacity = '0';
   (el as HTMLElement).style.transform = 'translateX(-50%) translateY(20px) scale(0.5)';
 
-  af = requestAnimationFrame(loop);
+  kick();
   return handle;
 }
 
@@ -1184,7 +1420,7 @@ export function createLiquidTooltip(
 // ─────────────────────────────────────────────────────────────────────────────
 
 class LiquidTextareaHandleImpl
-  extends EventEmitter<LiquidTextareaEventMap>
+  extends ControlHandle<LiquidTextareaEventMap>
   implements LiquidTextareaHandle
 {
   readonly element: Element;
@@ -1238,7 +1474,17 @@ export function createLiquidTextarea(
   options: LiquidTextareaOptions = {},
 ): LiquidTextareaHandle {
   const el = resolveEl(target);
-  const { placeholder = '', value: initVal = '', rows = 4, ...glassOpts } = options;
+  const {
+    placeholder = '',
+    value: initVal = '',
+    rows = 4,
+    id,
+    name,
+    required = false,
+    disabled = false,
+    ariaLabel,
+    ...glassOpts
+  } = options;
 
   el.classList.add('lg-textarea-wrapper');
 
@@ -1254,7 +1500,8 @@ export function createLiquidTextarea(
   const ta = document.createElement('textarea');
   ta.className = 'lg-textarea-field';
   ta.placeholder = placeholder;
-  ta.value = initVal;
+  ta.defaultValue = initVal;
+  const restoreAttrs = labelField(el, ta, { id, name, required, ariaLabel, placeholder });
   ta.rows = rows;
   el.appendChild(ta);
 
@@ -1272,22 +1519,17 @@ export function createLiquidTextarea(
   }) as InternalGlass;
 
   const sp = { sc: new Spring(1, 400, 20), sx: new Spring(1, 400, 25), sy: new Spring(1, 400, 25) };
-  let af: number | null = null;
 
-  function loop() {
+  const anim = createAnimator(Object.values(sp), (dt) => {
     sp.sx.setTarget(1);
     sp.sy.setTarget(1);
-    const s = sp.sc.update(DT),
-      sx = sp.sx.update(DT),
-      sy = sp.sy.update(DT);
+    const s = sp.sc.update(dt),
+      sx = sp.sx.update(dt),
+      sy = sp.sy.update(dt);
     (el as HTMLElement).style.transform = `scale(${s * sx}, ${s * sy})`;
     glass._setScale(glass._getMaxDisp() * s);
-    if (!Object.values(sp).every((spr) => spr.isSettled())) af = requestAnimationFrame(loop);
-    else af = null;
-  }
-  function kick() {
-    if (!af) af = requestAnimationFrame(loop);
-  }
+  });
+  const kick = anim.kick;
 
   function autoResize() {
     // Reset ta to intrinsic height so scrollHeight measures true content, not
@@ -1307,17 +1549,20 @@ export function createLiquidTextarea(
   }
 
   const handle = new LiquidTextareaHandleImpl(el, ta, autoResize, () => {
-    if (af !== null) cancelAnimationFrame(af);
+    anim.stop();
     glass.destroy();
     ev.runAll();
+    offReset();
     ta.remove();
-    el.classList.remove('lg-textarea-wrapper');
+    el.classList.remove('lg-textarea-wrapper', 'lg-disabled');
+    restoreAttrs();
     (el as HTMLElement).style.transform = '';
     (el as HTMLElement).style.minHeight = '';
     (el as HTMLElement).style.height = '';
     delete (el as HTMLElement).dataset.replicatedValue;
   });
 
+  const offReset = onFormReset(ta, autoResize);
   const ev = makeCleanupTracker();
   // Commit the initial height so glass layers have a definite containing-block height.
   autoResize();
@@ -1341,6 +1586,11 @@ export function createLiquidTextarea(
     handle._emit('input', { value: ta.value, element: el });
   });
 
+  handle._bindDisabled((v) => {
+    ta.disabled = v;
+    el.classList.toggle('lg-disabled', v);
+  }, disabled);
+
   return handle;
 }
 
@@ -1349,7 +1599,7 @@ export function createLiquidTextarea(
 // ─────────────────────────────────────────────────────────────────────────────
 
 class LiquidSelectHandleImpl
-  extends EventEmitter<LiquidSelectEventMap>
+  extends ControlHandle<LiquidSelectEventMap>
   implements LiquidSelectHandle
 {
   readonly element: Element;
@@ -1437,6 +1687,11 @@ export function createLiquidSelect(
     options: items = [],
     value: initVal = '',
     placeholder = 'Select…',
+    id,
+    name,
+    required = false,
+    disabled = false,
+    ariaLabel,
     ...glassOpts
   } = options;
 
@@ -1479,17 +1734,18 @@ export function createLiquidSelect(
   phOpt.value = '';
   phOpt.text = placeholder;
   phOpt.disabled = true;
-  phOpt.selected = !initVal;
+  phOpt.selected = phOpt.defaultSelected = !initVal;
   native.add(phOpt);
 
   items.forEach((o) => {
     const opt = document.createElement('option');
     opt.value = o.value;
     opt.text = o.label;
-    if (o.value === initVal) opt.selected = true;
+    if (o.value === initVal) opt.selected = opt.defaultSelected = true;
     native.add(opt);
   });
 
+  const restoreAttrs = labelField(el, native, { id, name, required, ariaLabel, placeholder });
   el.appendChild(native);
 
   if (initVal) {
@@ -1501,31 +1757,31 @@ export function createLiquidSelect(
   }
 
   const sp = { sc: new Spring(1, 400, 20), cv: new Spring(0, 300, 20) };
-  let af: number | null = null;
 
-  function loop() {
-    const s = sp.sc.update(DT),
-      cv = sp.cv.update(DT);
+  const anim = createAnimator(Object.values(sp), (dt) => {
+    const s = sp.sc.update(dt),
+      cv = sp.cv.update(dt);
     (el as HTMLElement).style.transform = `scale(${s})`;
     glass._setScale(glass._getMaxDisp() * s);
     (chevron as HTMLElement).style.transform = `rotate(${cv * 180}deg)`;
-    if (!Object.values(sp).every((spr) => spr.isSettled())) af = requestAnimationFrame(loop);
-    else af = null;
-  }
-  function kick() {
-    if (!af) af = requestAnimationFrame(loop);
-  }
+  });
+  const kick = anim.kick;
 
   const handle = new LiquidSelectHandleImpl(el, native, labelEl, placeholder, initVal, () => {
-    if (af !== null) cancelAnimationFrame(af);
+    anim.stop();
     glass.destroy();
     ev.runAll();
     display.remove();
+    offReset();
     native.remove();
-    el.classList.remove('lg-select-wrapper');
+    el.classList.remove('lg-select-wrapper', 'lg-disabled');
+    restoreAttrs();
     (el as HTMLElement).style.transform = '';
   });
 
+  const offReset = onFormReset(native, () => {
+    handle.value = native.value;
+  });
   const ev = makeCleanupTracker();
   ev.add(native, 'focus', (e) => {
     sp.sc.setTarget(1.03);
@@ -1554,6 +1810,11 @@ export function createLiquidSelect(
     handle._emit('change', { value: native.value, label: opt?.text ?? '', element: el });
   });
 
+  handle._bindDisabled((v) => {
+    native.disabled = v;
+    el.classList.toggle('lg-disabled', v);
+  }, disabled);
+
   return handle;
 }
 
@@ -1562,7 +1823,7 @@ export function createLiquidSelect(
 // ─────────────────────────────────────────────────────────────────────────────
 
 class LiquidCheckboxHandleImpl
-  extends EventEmitter<LiquidCheckboxEventMap>
+  extends ControlHandle<LiquidCheckboxEventMap>
   implements LiquidCheckboxHandle
 {
   readonly element: Element;
@@ -1609,12 +1870,25 @@ export function createLiquidCheckbox(
   options: LiquidCheckboxOptions = {},
 ): LiquidCheckboxHandle {
   const el = resolveEl(target);
-  const { checked: initChecked = false, label = '', ...glassOpts } = options;
+  const {
+    checked: initChecked = false,
+    label = '',
+    name,
+    value: formValue = 'on',
+    required,
+    disabled = false,
+    ariaLabel,
+    ...glassOpts
+  } = options;
 
   el.classList.add('lg-checkbox');
-  el.setAttribute('role', 'checkbox');
-  el.setAttribute('tabindex', '0');
-  el.setAttribute('aria-checked', String(!!initChecked));
+  const restoreAttrs = setAttrs(el, {
+    role: 'checkbox',
+    tabindex: '0',
+    'aria-checked': String(!!initChecked),
+    'aria-required': required ? 'true' : null,
+    'aria-label': ariaLabel,
+  });
 
   const box = document.createElement('div');
   box.className = 'lg-checkbox-box';
@@ -1654,59 +1928,71 @@ export function createLiquidCheckbox(
     sc: new Spring(initChecked ? 1 : 0, 600, 30),
     box: new Spring(1, 400, 20),
   };
-  let af: number | null = null;
 
   // Set initial visual state without waiting for the first frame
   (checkEl as HTMLElement).style.transform = `scale(${initChecked ? 1 : 0})`;
   (checkEl as HTMLElement).style.opacity = String(initChecked ? 1 : 0);
 
-  function loop() {
+  const anim = createAnimator(Object.values(sp), (dt) => {
     sp.sc.setTarget(state.chk ? 1 : 0);
     sp.box.setTarget(1);
-    const sc = sp.sc.update(DT),
-      bs = sp.box.update(DT);
+    const sc = sp.sc.update(dt),
+      bs = sp.box.update(dt);
     (checkEl as HTMLElement).style.transform = `scale(${sc})`;
     (checkEl as HTMLElement).style.opacity = String(Math.max(0, sc));
     (box as HTMLElement).style.transform = `scale(${bs})`;
     glass._setScale(glass._getMaxDisp() * bs);
-    if (!Object.values(sp).every((spr) => spr.isSettled())) af = requestAnimationFrame(loop);
-    else af = null;
-  }
-  function kick() {
-    if (!af) af = requestAnimationFrame(loop);
-  }
+  });
+  const kick = anim.kick;
 
   function setChecked(v: boolean, emit: boolean) {
     state.chk = v;
     el.setAttribute('aria-checked', String(v));
+    proxy?.sync(formValue, v);
     sp.box.velocity += 1.5;
     kick();
     if (emit) handle._emit('change', { checked: state.chk, element: el });
   }
 
+  const proxy = createFormProxy({
+    host: el,
+    type: 'checkbox',
+    name,
+    required,
+    focus: () => (el as HTMLElement).focus(),
+    onReset: () => setChecked(!!initChecked, false),
+  });
+  proxy?.sync(formValue, state.chk);
+
   const handle = new LiquidCheckboxHandleImpl(el, state, setChecked, () => {
-    if (af !== null) cancelAnimationFrame(af);
+    anim.stop();
     glass.destroy();
     ev.runAll();
     box.remove();
     labelEl?.remove();
-    el.classList.remove('lg-checkbox');
-    el.removeAttribute('role');
-    el.removeAttribute('tabindex');
-    el.removeAttribute('aria-checked');
+    proxy?.destroy();
+    el.classList.remove('lg-checkbox', 'lg-disabled');
+    restoreAttrs();
   });
 
   const ev = makeCleanupTracker();
-  ev.add(el, 'click', () => setChecked(!state.chk, true));
+  ev.add(el, 'click', () => {
+    if (!handle.disabled) setChecked(!state.chk, true);
+  });
   ev.add(el, 'keydown', (e: Event) => {
     const key = (e as KeyboardEvent).key;
-    if (key === ' ' || key === 'Enter') {
+    if (!handle.disabled && (key === ' ' || key === 'Enter')) {
       e.preventDefault();
       setChecked(!state.chk, true);
     }
   });
 
-  af = requestAnimationFrame(loop);
+  handle._bindDisabled((v) => {
+    markDisabled(el, el, v);
+    proxy?.setDisabled(v);
+  }, disabled);
+
+  kick();
   return handle;
 }
 
@@ -1752,7 +2038,7 @@ export function createLiquidProgress(
   options: LiquidProgressOptions = {},
 ): LiquidProgressHandle {
   const el = resolveEl(target);
-  const { value: initVal = 0, ...glassOpts } = options;
+  const { value: initVal = 0, ariaLabel, ...glassOpts } = options;
 
   el.classList.add('lg-progress');
 
@@ -1771,22 +2057,24 @@ export function createLiquidProgress(
   }) as InternalGlass;
 
   let current = Math.min(100, Math.max(0, initVal));
+  const restoreAttrs = setAttrs(el, {
+    role: 'progressbar',
+    'aria-valuemin': '0',
+    'aria-valuemax': '100',
+    'aria-valuenow': String(current),
+    'aria-label': ariaLabel,
+  });
   const sp = { progress: new Spring(current, 200, 25), sy: new Spring(1, 400, 20) };
-  let af: number | null = null;
 
-  function loop() {
+  const anim = createAnimator(Object.values(sp), (dt) => {
     sp.sy.setTarget(1);
-    const prog = sp.progress.update(DT),
-      sy = sp.sy.update(DT);
+    const prog = sp.progress.update(dt),
+      sy = sp.sy.update(dt);
     fill.style.width = `${Math.max(0, Math.min(100, prog))}%`;
     (el as HTMLElement).style.transform = `scaleY(${sy})`;
     glass._setScale(glass._getMaxDisp() * sy);
-    if (!Object.values(sp).every((s) => s.isSettled())) af = requestAnimationFrame(loop);
-    else af = null;
-  }
-  function kick() {
-    if (!af) af = requestAnimationFrame(loop);
-  }
+  });
+  const kick = anim.kick;
 
   const handle = new LiquidProgressHandleImpl(
     el,
@@ -1794,21 +2082,23 @@ export function createLiquidProgress(
     (v) => {
       current = Math.min(100, Math.max(0, v));
       sp.progress.setTarget(current);
+      el.setAttribute('aria-valuenow', String(current));
       sp.sy.velocity += 1.2;
       (handle as LiquidProgressHandleImpl)._syncVal(current);
       handle._emit('change', { value: current, element: el });
       kick();
     },
     () => {
-      if (af !== null) cancelAnimationFrame(af);
+      anim.stop();
       glass.destroy();
       fill.remove();
       el.classList.remove('lg-progress');
+      restoreAttrs();
       (el as HTMLElement).style.transform = '';
     },
   );
 
-  af = requestAnimationFrame(loop);
+  kick();
   return handle;
 }
 
@@ -1816,7 +2106,10 @@ export function createLiquidProgress(
 // Liquid Radio
 // ─────────────────────────────────────────────────────────────────────────────
 
-class LiquidRadioHandleImpl extends EventEmitter<LiquidRadioEventMap> implements LiquidRadioHandle {
+class LiquidRadioHandleImpl
+  extends ControlHandle<LiquidRadioEventMap>
+  implements LiquidRadioHandle
+{
   readonly element: Element;
   private _value: string;
   private readonly _setValue: (v: string) => void;
@@ -1860,12 +2153,9 @@ class LiquidRadioHandleImpl extends EventEmitter<LiquidRadioEventMap> implements
 interface RadioItem {
   optEl: HTMLElement;
   glass: LiquidGlassHandle;
-  dot: HTMLElement;
-  sp: Spring;
-  af: number | null;
+  anim: Animator;
   ev: ReturnType<typeof makeCleanupTracker>;
   optValue: string;
-  kick: () => void;
 }
 
 /**
@@ -1876,16 +2166,29 @@ export function createLiquidRadio(
   options: LiquidRadioOptions = {},
 ): LiquidRadioHandle {
   const el = resolveEl(target);
-  const { options: initOpts = [], value: initVal = '', ...glassOpts } = options;
+  const {
+    options: initOpts = [],
+    value: initVal = '',
+    name,
+    required,
+    disabled = false,
+    ariaLabel,
+    ...glassOpts
+  } = options;
 
   el.classList.add('lg-radio-group');
+  const restoreAttrs = setAttrs(el, {
+    role: 'radiogroup',
+    'aria-required': required ? 'true' : null,
+    'aria-label': ariaLabel,
+  });
 
   let currentValue = initVal;
   let items: RadioItem[] = [];
 
   function destroyItems() {
-    items.forEach(({ glass, ev: iev, af: iaf }) => {
-      if (iaf !== null) cancelAnimationFrame(iaf);
+    items.forEach(({ glass, ev: iev, anim }) => {
+      anim.stop();
       glass.destroy();
       iev.runAll();
     });
@@ -1893,13 +2196,35 @@ export function createLiquidRadio(
     el.querySelectorAll('.lg-radio-item').forEach((e) => e.remove());
   }
 
+  /** Roving tabindex: Tab reaches the selected option, or the first when none is. */
+  function updateTabStop() {
+    const selected = items.findIndex((item) => item.optValue === currentValue);
+    items.forEach((item, i) => {
+      const isStop = !handle.disabled && i === Math.max(0, selected);
+      item.optEl.setAttribute('tabindex', isStop ? '0' : '-1');
+    });
+  }
+
+  function focusStop() {
+    items.find((item) => item.optEl.getAttribute('tabindex') === '0')?.optEl.focus();
+  }
+
+  /** Arrow keys move focus and selection together, as native radio buttons do. */
+  function moveBy(from: number, delta: number) {
+    const next = items[(from + delta + items.length) % items.length];
+    if (next.optValue !== currentValue) selectValue(next.optValue);
+    next.optEl.focus();
+  }
+
   function selectValue(v: string, emit = true) {
     currentValue = v;
     handle._syncValue(v);
     items.forEach((item) => {
       item.optEl.setAttribute('aria-checked', item.optValue === v ? 'true' : 'false');
-      item.kick();
+      item.anim.kick();
     });
+    updateTabStop();
+    proxy?.sync(v);
     if (emit) handle._emit('change', { value: v, element: el });
   }
 
@@ -1909,7 +2234,6 @@ export function createLiquidRadio(
       const optEl = document.createElement('div');
       optEl.className = 'lg-radio-item';
       optEl.setAttribute('role', 'radio');
-      optEl.setAttribute('tabindex', i === 0 ? '0' : '-1');
       optEl.setAttribute('aria-checked', opt.value === currentValue ? 'true' : 'false');
       optEl.dataset.value = opt.value;
 
@@ -1946,52 +2270,52 @@ export function createLiquidRadio(
 
       const isSelected = opt.value === currentValue;
       const sp = new Spring(isSelected ? 1 : 0, 500, 22);
-      let iaf: number | null = null;
 
       dot.style.transform = `scale(${isSelected ? 1 : 0})`;
       dot.style.opacity = isSelected ? '1' : '0';
 
-      function loop() {
+      const anim = createAnimator([sp], (dt) => {
         sp.setTarget(opt.value === currentValue ? 1 : 0);
-        const v = sp.update(DT);
+        const v = sp.update(dt);
         dot.style.transform = `scale(${v})`;
         dot.style.opacity = String(Math.max(0, Math.min(1, v)));
-        if (!sp.isSettled()) iaf = requestAnimationFrame(loop);
-        else iaf = null;
-      }
-      function kick() {
-        if (!iaf) iaf = requestAnimationFrame(loop);
-      }
+      });
 
       const itemEv = makeCleanupTracker();
       itemEv.add(optEl, 'click', () => {
-        if (currentValue !== opt.value) selectValue(opt.value);
+        if (!handle.disabled && currentValue !== opt.value) selectValue(opt.value);
       });
       itemEv.add(optEl, 'keydown', (e: Event) => {
         const ke = e as KeyboardEvent;
+        if (handle.disabled) return;
         if (ke.key === ' ' || ke.key === 'Enter') {
           ke.preventDefault();
           if (currentValue !== opt.value) selectValue(opt.value);
         }
         if (ke.key === 'ArrowDown' || ke.key === 'ArrowRight') {
           ke.preventDefault();
-          const next = items[(i + 1) % items.length];
-          next.optEl.setAttribute('tabindex', '0');
-          optEl.setAttribute('tabindex', '-1');
-          next.optEl.focus();
+          moveBy(i, 1);
         }
         if (ke.key === 'ArrowUp' || ke.key === 'ArrowLeft') {
           ke.preventDefault();
-          const prev = items[(i - 1 + items.length) % items.length];
-          prev.optEl.setAttribute('tabindex', '0');
-          optEl.setAttribute('tabindex', '-1');
-          prev.optEl.focus();
+          moveBy(i, -1);
         }
       });
 
-      items.push({ optEl, glass, dot, sp, af: iaf, ev: itemEv, optValue: opt.value, kick });
+      items.push({ optEl, glass, anim, ev: itemEv, optValue: opt.value });
     });
+    updateTabStop();
   }
+
+  const proxy = createFormProxy({
+    host: el,
+    type: 'text',
+    name,
+    required,
+    focus: focusStop,
+    onReset: () => selectValue(initVal, false),
+  });
+  proxy?.sync(currentValue);
 
   const handle = new LiquidRadioHandleImpl(
     el,
@@ -2000,11 +2324,18 @@ export function createLiquidRadio(
     buildItems,
     () => {
       destroyItems();
-      el.classList.remove('lg-radio-group');
+      proxy?.destroy();
+      el.classList.remove('lg-radio-group', 'lg-disabled');
+      restoreAttrs();
     },
   );
 
   buildItems(initOpts);
+  handle._bindDisabled((v) => {
+    markDisabled(el, null, v);
+    proxy?.setDisabled(v);
+    updateTabStop();
+  }, disabled);
   return handle;
 }
 
@@ -2013,7 +2344,7 @@ export function createLiquidRadio(
 // ─────────────────────────────────────────────────────────────────────────────
 
 class LiquidFileUploadHandleImpl
-  extends EventEmitter<LiquidFileUploadEventMap>
+  extends ControlHandle<LiquidFileUploadEventMap>
   implements LiquidFileUploadHandle
 {
   readonly element: Element;
@@ -2059,6 +2390,11 @@ export function createLiquidFileUpload(
     accept = '',
     multiple = false,
     placeholder = 'Drop files here or click to browse',
+    id,
+    name,
+    required = false,
+    disabled = false,
+    ariaLabel,
     ...glassOpts
   } = options;
 
@@ -2093,6 +2429,7 @@ export function createLiquidFileUpload(
   input.className = 'lg-file-upload-input';
   if (accept) input.accept = accept;
   if (multiple) input.multiple = true;
+  const restoreAttrs = labelField(el, input, { id, name, required, ariaLabel, placeholder });
   el.appendChild(input);
 
   const glass = createLiquidGlass(el, {
@@ -2109,18 +2446,13 @@ export function createLiquidFileUpload(
   }) as InternalGlass;
 
   const sp = new Spring(1, 400, 20);
-  let af: number | null = null;
 
-  function loop() {
-    const s = sp.update(DT);
+  const anim = createAnimator([sp], (dt) => {
+    const s = sp.update(dt);
     (el as HTMLElement).style.transform = `scale(${s})`;
     glass._setScale(glass._getMaxDisp() * s);
-    if (!sp.isSettled()) af = requestAnimationFrame(loop);
-    else af = null;
-  }
-  function kick() {
-    if (!af) af = requestAnimationFrame(loop);
-  }
+  });
+  const kick = anim.kick;
 
   let currentFiles: FileList | null = null;
 
@@ -2145,16 +2477,19 @@ export function createLiquidFileUpload(
       input.value = '';
     },
     () => {
-      if (af !== null) cancelAnimationFrame(af);
+      anim.stop();
       glass.destroy();
       ev.runAll();
       content.remove();
+      offReset();
       input.remove();
-      el.classList.remove('lg-file-upload');
+      el.classList.remove('lg-file-upload', 'lg-file-upload-drag', 'lg-disabled');
+      restoreAttrs();
       (el as HTMLElement).style.transform = '';
     },
   );
 
+  const offReset = onFormReset(input, () => showFiles(null));
   const ev = makeCleanupTracker();
   ev.add(input, 'change', () => {
     showFiles(input.files);
@@ -2186,12 +2521,21 @@ export function createLiquidFileUpload(
     el.classList.remove('lg-file-upload-drag');
     sp.setTarget(1);
     kick();
-    const files = (e as DragEvent).dataTransfer?.files ?? null;
-    if (files && files.length > 0) {
-      showFiles(files);
-      handle._emit('change', { files, element: el });
-    }
+    const dropped = Array.from((e as DragEvent).dataTransfer?.files ?? []);
+    const allowed = dropped.filter((f) => matchesAccept(f, accept));
+    if (handle.disabled || allowed.length === 0) return;
+    // Hand the files to the native input too, so they are submitted with the form.
+    const transfer = new DataTransfer();
+    (multiple ? allowed : allowed.slice(0, 1)).forEach((f) => transfer.items.add(f));
+    input.files = transfer.files;
+    showFiles(transfer.files);
+    handle._emit('change', { files: transfer.files, element: el });
   });
+
+  handle._bindDisabled((v) => {
+    input.disabled = v;
+    el.classList.toggle('lg-disabled', v);
+  }, disabled);
 
   return handle;
 }
@@ -2233,7 +2577,7 @@ function dpFormatDisplay(d: Date): string {
 }
 
 class LiquidDatePickerHandleImpl
-  extends EventEmitter<LiquidDatePickerEventMap>
+  extends ControlHandle<LiquidDatePickerEventMap>
   implements LiquidDatePickerHandle
 {
   readonly element: Element;
@@ -2302,6 +2646,10 @@ export function createLiquidDatePicker(
     placeholder = 'Select date',
     min: minStr = '',
     max: maxStr = '',
+    name,
+    required,
+    disabled = false,
+    ariaLabel,
     ...glassOpts
   } = options;
 
@@ -2313,7 +2661,9 @@ export function createLiquidDatePicker(
 
   const display = document.createElement('div');
   display.className = 'lg-datepicker-display';
-  display.setAttribute('aria-haspopup', 'true');
+  display.setAttribute('role', 'button');
+  display.setAttribute('tabindex', '0');
+  display.setAttribute('aria-haspopup', 'dialog');
   display.setAttribute('aria-expanded', 'false');
 
   const valueSpan = document.createElement('span');
@@ -2336,12 +2686,25 @@ export function createLiquidDatePicker(
   display.appendChild(calIcon);
   el.appendChild(display);
 
+  // The host's own label describes the field, so it moves to the focusable part.
+  const hostLabel = ariaLabel ?? el.getAttribute('aria-label') ?? '';
+  const labelledBy = el.getAttribute('aria-labelledby');
+  const describe = () => {
+    if (labelledBy && !ariaLabel) display.setAttribute('aria-labelledby', labelledBy);
+    else if (hostLabel)
+      display.setAttribute(
+        'aria-label',
+        selectedDate ? `${hostLabel}, ${dpFormatDisplay(selectedDate)}` : hostLabel,
+      );
+  };
+  describe();
+
   const popup = document.createElement('div');
   popup.className = 'lg-datepicker-popup';
   popup.style.display = 'none';
   popup.style.opacity = '0';
   popup.setAttribute('role', 'dialog');
-  popup.setAttribute('aria-label', 'Date picker');
+  popup.setAttribute('aria-label', hostLabel || 'Date picker');
 
   const dpHeader = document.createElement('div');
   dpHeader.className = 'lg-datepicker-header';
@@ -2358,6 +2721,8 @@ export function createLiquidDatePicker(
   const monthBtn = document.createElement('button');
   monthBtn.type = 'button';
   monthBtn.className = 'lg-datepicker-month-btn';
+  monthBtn.tabIndex = -1;
+  monthBtn.setAttribute('aria-live', 'polite');
 
   const nextBtn = document.createElement('button');
   nextBtn.type = 'button';
@@ -2402,40 +2767,65 @@ export function createLiquidDatePicker(
   }) as InternalGlass;
 
   const sp = new Spring(1, 400, 20);
-  let af: number | null = null;
   const popupSp = new Spring(0, 500, 25);
-  let popupAf: number | null = null;
   let isOpen = false;
 
-  function loop() {
-    const s = sp.update(DT);
+  const anim = createAnimator([sp], (dt) => {
+    const s = sp.update(dt);
     (el as HTMLElement).style.transform = `scale(${s})`;
     glass._setScale(glass._getMaxDisp() * s);
-    if (!sp.isSettled()) af = requestAnimationFrame(loop);
-    else af = null;
-  }
-  function kick() {
-    if (!af) af = requestAnimationFrame(loop);
-  }
+  });
+  const kick = anim.kick;
 
-  function popupLoop() {
+  const popupAnim = createAnimator([popupSp], (dt) => {
     popupSp.setTarget(isOpen ? 1 : 0);
-    const v = popupSp.update(DT);
+    const v = popupSp.update(dt);
     popup.style.opacity = String(Math.max(0, v));
     popup.style.transform = `translateY(${(1 - v) * -6}px) scale(${0.97 + 0.03 * v})`;
     if (v < 0.005 && !isOpen) popup.style.display = 'none';
-    if (!popupSp.isSettled()) popupAf = requestAnimationFrame(popupLoop);
-    else popupAf = null;
-  }
-  function kickPopup() {
-    if (!popupAf) popupAf = requestAnimationFrame(popupLoop);
-  }
+  });
+  const kickPopup = popupAnim.kick;
 
   const viewDate = new Date();
   if (selectedDate) viewDate.setFullYear(selectedDate.getFullYear(), selectedDate.getMonth(), 1);
   else viewDate.setDate(1);
 
   let cellEv = makeCleanupTracker();
+  /** Day of the shown month that Tab and the arrow keys start from. */
+  let focusDay = (selectedDate ?? new Date()).getDate();
+
+  const isOutOfRange = (d: Date) => !!((minDate && d < minDate) || (maxDate && d > maxDate));
+
+  function setSelected(d: Date | null) {
+    selectedDate = d;
+    handle._syncDate(d);
+    valueSpan.textContent = d ? dpFormatDisplay(d) : placeholder;
+    valueSpan.className = d
+      ? 'lg-datepicker-value'
+      : 'lg-datepicker-value lg-datepicker-placeholder';
+    if (d) showMonthOf(d);
+    describe();
+    proxy?.sync(d ? dpFormatISO(d) : '');
+  }
+
+  function showMonthOf(d: Date) {
+    viewDate.setFullYear(d.getFullYear(), d.getMonth(), 1);
+    focusDay = d.getDate();
+  }
+
+  function focusCell() {
+    daysGrid.querySelector<HTMLElement>('[tabindex="0"]')?.focus();
+  }
+
+  /** Move keyboard focus to another date, changing month when needed. */
+  function moveFocus(target: Date) {
+    let d = target;
+    if (minDate && d < minDate) d = minDate;
+    if (maxDate && d > maxDate) d = maxDate;
+    showMonthOf(d);
+    renderCalendar();
+    focusCell();
+  }
 
   function renderCalendar() {
     cellEv.runAll();
@@ -2450,6 +2840,11 @@ export function createLiquidDatePicker(
     const daysInMonth = new Date(year, month + 1, 0).getDate();
     const daysInPrev = new Date(year, month, 0).getDate();
     const today = new Date();
+    focusDay = Math.min(focusDay, daysInMonth);
+    const enabledDays: number[] = [];
+    for (let d = 1; d <= daysInMonth; d++)
+      if (!isOutOfRange(new Date(year, month, d))) enabledDays.push(d);
+    const tabStop = enabledDays.includes(focusDay) ? focusDay : enabledDays[0];
 
     for (let i = 0; i < firstWeekday; i++) {
       const cell = document.createElement('button');
@@ -2466,26 +2861,28 @@ export function createLiquidDatePicker(
       cell.className = 'lg-datepicker-day';
       cell.textContent = String(d);
       const cellDate = new Date(year, month, d);
-      if (cellDate.toDateString() === today.toDateString())
+      cell.tabIndex = d === tabStop ? 0 : -1;
+      cell.setAttribute('aria-label', dpFormatDisplay(cellDate));
+      cell.setAttribute('aria-pressed', 'false');
+      if (cellDate.toDateString() === today.toDateString()) {
         cell.classList.add('lg-datepicker-day-today');
-      if (selectedDate && cellDate.toDateString() === selectedDate.toDateString())
+        cell.setAttribute('aria-current', 'date');
+      }
+      if (selectedDate && cellDate.toDateString() === selectedDate.toDateString()) {
         cell.classList.add('lg-datepicker-day-selected');
-      if ((minDate && cellDate < minDate) || (maxDate && cellDate > maxDate)) {
+        cell.setAttribute('aria-pressed', 'true');
+      }
+      if (isOutOfRange(cellDate)) {
         cell.disabled = true;
         cell.classList.add('lg-datepicker-day-disabled');
       }
       cellEv.add(cell, 'click', () => {
-        selectedDate = new Date(year, month, d);
-        valueSpan.textContent = dpFormatDisplay(selectedDate);
-        valueSpan.className = 'lg-datepicker-value';
-        handle._syncDate(selectedDate);
+        const picked = new Date(year, month, d);
+        setSelected(picked);
         renderCalendar();
         closePopup();
-        handle._emit('change', {
-          date: selectedDate,
-          value: dpFormatISO(selectedDate),
-          element: el,
-        });
+        display.focus();
+        handle._emit('change', { date: picked, value: dpFormatISO(picked), element: el });
       });
       daysGrid.appendChild(cell);
     }
@@ -2502,8 +2899,9 @@ export function createLiquidDatePicker(
   }
 
   function openPopup() {
-    if (isOpen) return;
+    if (isOpen || handle.disabled) return;
     isOpen = true;
+    if (selectedDate) showMonthOf(selectedDate);
     popup.style.display = 'block';
     renderCalendar();
     display.setAttribute('aria-expanded', 'true');
@@ -2528,31 +2926,38 @@ export function createLiquidDatePicker(
   };
   document.addEventListener('click', onDocClick);
 
+  const proxy = createFormProxy({
+    host: el,
+    type: 'text',
+    name,
+    required,
+    focus: () => display.focus(),
+    onReset: () => {
+      handle.value = initVal;
+    },
+  });
+  proxy?.sync(selectedDate ? dpFormatISO(selectedDate) : '');
+
   const handle = new LiquidDatePickerHandleImpl(
     el,
     selectedDate,
     (d) => {
-      selectedDate = d;
-      handle._syncDate(d);
-      valueSpan.textContent = d ? dpFormatDisplay(d) : placeholder;
-      valueSpan.className = d
-        ? 'lg-datepicker-value'
-        : 'lg-datepicker-value lg-datepicker-placeholder';
-      if (d) viewDate.setFullYear(d.getFullYear(), d.getMonth(), 1);
+      setSelected(d);
       if (isOpen) renderCalendar();
     },
     openPopup,
     closePopup,
     () => {
-      if (af !== null) cancelAnimationFrame(af);
-      if (popupAf !== null) cancelAnimationFrame(popupAf);
+      anim.stop();
+      popupAnim.stop();
       document.removeEventListener('click', onDocClick);
       glass.destroy();
       cellEv.runAll();
       ev.runAll();
       display.remove();
       popup.remove();
-      el.classList.remove('lg-datepicker-wrapper');
+      proxy?.destroy();
+      el.classList.remove('lg-datepicker-wrapper', 'lg-disabled');
       (el as HTMLElement).style.transform = '';
     },
   );
@@ -2560,6 +2965,7 @@ export function createLiquidDatePicker(
   const ev = makeCleanupTracker();
   ev.add(el, 'click', (e: Event) => {
     if (popup.contains(e.target as Node)) return;
+    if (!handle.disabled) display.focus();
     if (isOpen) {
       closePopup();
     } else {
@@ -2578,6 +2984,51 @@ export function createLiquidDatePicker(
   });
   ev.add(monthBtn, 'click', (e: Event) => e.stopPropagation());
   ev.add(popup, 'click', (e: Event) => e.stopPropagation());
+
+  ev.add(display, 'keydown', (e: Event) => {
+    const { key } = e as KeyboardEvent;
+    if (key !== 'Enter' && key !== ' ' && key !== 'ArrowDown') return;
+    e.preventDefault();
+    openPopup();
+    if (isOpen) focusCell();
+  });
+  ev.add(el, 'keydown', (e: Event) => {
+    if (!isOpen || (e as KeyboardEvent).key !== 'Escape') return;
+    e.stopPropagation();
+    closePopup();
+    display.focus();
+  });
+  ev.add(daysGrid, 'keydown', (e: Event) => {
+    const y = viewDate.getFullYear();
+    const m = viewDate.getMonth();
+    const d = Number((document.activeElement as HTMLElement | null)?.textContent) || focusDay;
+    const lastOf = (month: number) => new Date(y, month + 1, 0).getDate();
+    const targets: Record<string, () => Date> = {
+      ArrowLeft: () => new Date(y, m, d - 1),
+      ArrowRight: () => new Date(y, m, d + 1),
+      ArrowUp: () => new Date(y, m, d - 7),
+      ArrowDown: () => new Date(y, m, d + 7),
+      Home: () => new Date(y, m, 1),
+      End: () => new Date(y, m + 1, 0),
+      PageUp: () => new Date(y, m - 1, Math.min(d, lastOf(m - 1))),
+      PageDown: () => new Date(y, m + 1, Math.min(d, lastOf(m + 1))),
+    };
+    const target = targets[(e as KeyboardEvent).key];
+    if (!target) return;
+    e.preventDefault();
+    moveFocus(target());
+  });
+  // Close when Tab leaves the picker. A null target means the page lost focus, not the picker.
+  ev.add(el, 'focusout', (e: Event) => {
+    const next = (e as FocusEvent).relatedTarget as Node | null;
+    if (next && !el.contains(next)) closePopup();
+  });
+
+  handle._bindDisabled((v) => {
+    if (v) closePopup();
+    markDisabled(el, display, v);
+    proxy?.setDisabled(v);
+  }, disabled);
 
   return handle;
 }

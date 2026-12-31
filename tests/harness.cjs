@@ -1,0 +1,47 @@
+/** Shared runner for the tests that need a real browser. */
+const assert = require('assert');
+const path = require('path');
+const { chromium } = require('playwright');
+
+const ROOT = path.join(__dirname, '..');
+const tests = [];
+
+const test = (name, html, fn) => tests.push({ name, html, fn });
+
+const center = async (page, selector) => {
+  const b = await page.locator(selector).first().boundingBox();
+  return [b.x + b.width / 2, b.y + b.height / 2];
+};
+
+/** Pages load the UMD bundle, or `script` (source text) when given. */
+async function run(title, script) {
+  console.log(`liquid-glass — ${title}\n`);
+  const browser = await chromium.launch();
+  let failed = 0;
+  // One page at a time: background tabs do not get animation frames.
+  for (const { name, html, fn } of tests) {
+    const page = await browser.newPage();
+    const errors = [];
+    page.on('pageerror', (e) => errors.push(e.message));
+    page.on('console', (m) => ['warning', 'error'].includes(m.type()) && errors.push(m.text()));
+    try {
+      await page.setContent(`<body style="background:#346">${html}</body>`);
+      await page.addStyleTag({ path: path.join(ROOT, 'styles/liquid-glass.css') });
+      await page.addScriptTag(
+        script ? { content: script } : { path: path.join(ROOT, 'dist/liquid-glass.umd.js') },
+      );
+      await fn(page);
+      assert.deepStrictEqual(errors, []);
+      console.log(`  ok  ${name}`);
+    } catch (e) {
+      failed++;
+      console.error(`  FAIL ${name}\n       ${e.message}`);
+    }
+    await page.close();
+  }
+  await browser.close();
+  console.log(`\n${tests.length - failed} of ${tests.length} test(s) passed`);
+  if (failed) process.exitCode = 1;
+}
+
+module.exports = { ROOT, test, center, run };

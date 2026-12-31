@@ -1,3 +1,6 @@
+/** Largest integration step in seconds. */
+const MAX_STEP = 1 / 60;
+
 /**
  * Damped spring physics — drives all animations in the liquid-glass
  * components (scale, position, opacity, displacement scale, etc.).
@@ -22,10 +25,15 @@ export class Spring {
   }
 
   update(dt: number): number {
-    const force = (this.target - this.value) * this.stiffness;
-    const drag = this.velocity * this.damping;
-    this.velocity += (force - drag) * dt;
-    this.value += this.velocity * dt;
+    // Split long frames: one big step makes stiff springs overshoot or diverge.
+    const steps = Math.max(1, Math.ceil(dt / MAX_STEP - 0.25));
+    const h = dt / steps;
+    for (let i = 0; i < steps; i++) {
+      const force = (this.target - this.value) * this.stiffness;
+      const drag = this.velocity * this.damping;
+      this.velocity += (force - drag) * h;
+      this.value += this.velocity * h;
+    }
     return this.value;
   }
 
