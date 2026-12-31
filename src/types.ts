@@ -12,6 +12,7 @@ export type Profile = ProfileName | ProfileFn;
 // ─── Filter ──────────────────────────────────────────────────────────────────
 
 export type FilterMode = 'screen' | 'composite';
+export type Renderer = 'auto' | 'svg' | 'webgl' | 'blur';
 
 export interface FilterRefs {
   dispImgEl: SVGFEImageElement;
@@ -19,6 +20,12 @@ export interface FilterRefs {
   dispMapEl: SVGFEDisplacementMapElement;
   blurEl: SVGFEGaussianBlurElement;
   satEl: SVGFEColorMatrixElement;
+  /** Present when `dispersion` is on. */
+  dispersed?: {
+    red: SVGFEDisplacementMapElement;
+    blue: SVGFEDisplacementMapElement;
+    amount: number;
+  };
 }
 
 export interface FilterSVGConfig {
@@ -30,6 +37,7 @@ export interface FilterSVGConfig {
   saturation?: number;
   specularSlope?: number;
   filterMode?: FilterMode;
+  dispersion?: number;
 }
 
 export interface FilterSVGResult {
@@ -81,6 +89,20 @@ export interface GlassOptions {
   specularSlope?: number;
   /** SVG filter blend mode. Default: `'screen'`. */
   filterMode?: FilterMode;
+  /** Colour fringing at the rim, 0 (none) to 1. Try 0.15. Default: 0. */
+  dispersion?: number;
+  /**
+   * What the glass sits on: an `<img>`, `<video>` or `<canvas>`, or a selector for one.
+   * Safari and Firefox need it to refract, because they cannot bend the live page. Media
+   * from another origin must be served with CORS headers. Switch, slider and progress
+   * ignore it.
+   */
+  backdrop?: string | Element | null;
+  /**
+   * `'auto'` uses the live page in Chromium, WebGL elsewhere when there is a `backdrop`,
+   * and a frosted blur otherwise. Default: `'auto'`.
+   */
+  renderer?: Renderer;
 }
 
 export type LiquidGlassOptions = GlassOptions;
@@ -665,6 +687,125 @@ export interface LiquidDatePickerHandle {
   destroy(): void;
 }
 
+// ─── Card ─────────────────────────────────────────────────────────────────────
+
+export type LiquidCardOptions = GlassOptions;
+
+// ─── Dialog ───────────────────────────────────────────────────────────────────
+
+export interface LiquidDialogEventMap {
+  open: undefined;
+  /** Fires however the dialog closes: `close()`, Escape, backdrop click or a dialog form. */
+  close: { returnValue: string };
+  destroy: undefined;
+}
+
+export interface LiquidDialogOptions extends GlassOptions {
+  /** Close when the area outside is clicked. Default: `true`. */
+  closeOnBackdrop?: boolean;
+  /** Accessible name. Prefer `aria-labelledby` pointing at the dialog's heading. */
+  ariaLabel?: string;
+}
+
+/** Returned by `createLiquidDialog()`. */
+export interface LiquidDialogHandle {
+  readonly element: HTMLDialogElement;
+  on<K extends keyof LiquidDialogEventMap>(
+    event: K,
+    fn: (payload: LiquidDialogEventMap[K]) => void,
+  ): this;
+  off<K extends keyof LiquidDialogEventMap>(
+    event: K,
+    fn?: (payload: LiquidDialogEventMap[K]) => void,
+  ): this;
+  once<K extends keyof LiquidDialogEventMap>(
+    event: K,
+    fn: (payload: LiquidDialogEventMap[K]) => void,
+  ): this;
+  readonly isOpen: boolean;
+  open(): this;
+  close(returnValue?: string): this;
+  destroy(): void;
+}
+
+// ─── Tabs ─────────────────────────────────────────────────────────────────────
+
+export interface LiquidTabItem {
+  value: string;
+  label: string;
+  /** Element shown while this tab is active. Leave out for a plain segmented control. */
+  panel?: string | Element;
+}
+
+export interface LiquidTabsEventMap {
+  change: { value: string; element: Element };
+  destroy: undefined;
+}
+
+export interface LiquidTabsOptions extends ControlOptions {
+  items: LiquidTabItem[];
+  /** Active tab. Default: the first. */
+  value?: string;
+}
+
+/** Returned by `createLiquidTabs()`. */
+export interface LiquidTabsHandle {
+  readonly element: Element;
+  on<K extends keyof LiquidTabsEventMap>(
+    event: K,
+    fn: (payload: LiquidTabsEventMap[K]) => void,
+  ): this;
+  off<K extends keyof LiquidTabsEventMap>(
+    event: K,
+    fn?: (payload: LiquidTabsEventMap[K]) => void,
+  ): this;
+  once<K extends keyof LiquidTabsEventMap>(
+    event: K,
+    fn: (payload: LiquidTabsEventMap[K]) => void,
+  ): this;
+  value: string;
+  /** Whether the component ignores user input. */
+  disabled: boolean;
+  destroy(): void;
+}
+
+// ─── Navbar ───────────────────────────────────────────────────────────────────
+
+export interface LiquidNavbarEventMap {
+  /** A link was clicked. Call `event.preventDefault()` to route it yourself. */
+  navigate: { link: HTMLElement; event: MouseEvent };
+  destroy: undefined;
+}
+
+export interface LiquidNavbarOptions extends GlassOptions {
+  /** Selector for the items the pill follows. Default: `'a, button'`. */
+  links?: string;
+  /** Stick to the top of the page while scrolling. Default: `false`. */
+  sticky?: boolean;
+  /** Accessible name, needed when the page has more than one navigation. */
+  ariaLabel?: string;
+}
+
+/** Returned by `createLiquidNavbar()`. */
+export interface LiquidNavbarHandle {
+  readonly element: Element;
+  on<K extends keyof LiquidNavbarEventMap>(
+    event: K,
+    fn: (payload: LiquidNavbarEventMap[K]) => void,
+  ): this;
+  off<K extends keyof LiquidNavbarEventMap>(
+    event: K,
+    fn?: (payload: LiquidNavbarEventMap[K]) => void,
+  ): this;
+  once<K extends keyof LiquidNavbarEventMap>(
+    event: K,
+    fn: (payload: LiquidNavbarEventMap[K]) => void,
+  ): this;
+  /** Mark a link as the current page. */
+  setActive(link: string | Element | null): this;
+  destroy(): void;
+}
+
 // ─── Union ────────────────────────────────────────────────────────────────────
 
 /** Union of all handle types — returned by `init()`. */
@@ -683,4 +824,7 @@ export type AnyHandle =
   | LiquidDatePickerHandle
   | LiquidDialHandle
   | LiquidTooltipHandle
-  | LiquidProgressHandle;
+  | LiquidProgressHandle
+  | LiquidDialogHandle
+  | LiquidTabsHandle
+  | LiquidNavbarHandle;

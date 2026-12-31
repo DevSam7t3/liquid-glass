@@ -35,6 +35,8 @@ test('every component mounts once and unmounts cleanly', HTML, async (page) => {
       LiquidRadio: { options, name: 'r' },
       LiquidProgress: { value: 40 },
       LiquidSwitch: { name: 's' },
+      LiquidDialog: { open: false },
+      LiquidTabs: { items: options },
     };
     window.root = mount(() =>
       h(
@@ -48,10 +50,10 @@ test('every component mounts once and unmounts cleanly', HTML, async (page) => {
   const surfaces = await page.evaluate(() =>
     [...document.querySelectorAll('[data-n]')].map((e) => [
       e.dataset.n,
-      e.querySelectorAll('.lg-inner').length,
+      e.querySelectorAll(':scope .lg-inner:not(.lg-indicator *)').length,
     ]),
   );
-  assert.strictEqual(surfaces.length, 15);
+  assert.strictEqual(surfaces.length, 19);
   assert.deepStrictEqual(
     surfaces.filter(([, count]) => count !== 1),
     [],
@@ -114,12 +116,13 @@ test('controlled values follow the parent, including rejected changes', HTML, as
   await page.focus('#locked');
   await page.keyboard.press('Space');
   await page.focus('#up input');
-  await page.keyboard.press('End');
-  await page.keyboard.type('cd');
+  // Typing in the middle: the caret has to survive the parent changing the text.
+  await page.evaluate(() => document.activeElement.setSelectionRange(1, 1));
+  await page.keyboard.type('cd', { delay: 30 });
   await settle(page);
   assert.strictEqual(await checked('#free'), 'true');
   assert.strictEqual(await checked('#locked'), 'false');
-  assert.strictEqual(await page.inputValue('#up input'), 'ABCD');
+  assert.strictEqual(await page.inputValue('#up input'), 'ACDB');
   await page.evaluate(() => setOn(false));
   await settle(page);
   assert.strictEqual(await checked('#free'), 'false');
@@ -226,6 +229,60 @@ test('children, ref, handleRef, tooltip and form data', HTML, async (page) => {
     data: { day: '2025-01-15', mail: 'a@b.c' },
     tip: ['Hint 3', true],
   });
+});
+
+test('dialog, tabs, navbar and backdrop ref', HTML, async (page) => {
+  await page.evaluate(() => {
+    mount(() => {
+      const [open, setOpen] = React.useState(false);
+      const [page, setPage] = React.useState('home');
+      const bg = React.useRef(null);
+      window.setOpen = setOpen;
+      window.isOpen = open;
+      const link = (id) =>
+        h(
+          'a',
+          {
+            href: '#',
+            key: id,
+            'aria-current': page === id ? 'page' : undefined,
+            onClick: () => setPage(id),
+          },
+          id,
+        );
+      return h(
+        'div',
+        null,
+        h('canvas', { ref: bg, width: 50, height: 50 }),
+        h(Glass.LiquidCard, { backdrop: bg, renderer: 'webgl' }, 'card'),
+        h(Glass.LiquidNavbar, null, link('home'), link('about')),
+        h(Glass.LiquidTabs, {
+          items: [
+            { value: 'a', label: 'A', content: h('p', null, 'panel a') },
+            { value: 'b', label: 'B', content: h('p', null, 'panel b') },
+          ],
+        }),
+        h(Glass.LiquidDialog, { open, onOpenChange: setOpen }, h('button', null, 'ok')),
+      );
+    });
+  });
+  await settle(page);
+  assert.strictEqual(await page.locator('.lg-card .lg-canvas').count(), 1);
+  await page.click('.lg-tab:nth-of-type(2)');
+  assert.deepStrictEqual(
+    [await page.isVisible('text=panel a'), await page.isVisible('text=panel b')],
+    [false, true],
+  );
+  await page.click('text=about');
+  await page.evaluate(() => setOpen(true));
+  await settle(page);
+  assert.strictEqual(await page.evaluate(() => document.querySelector('dialog').open), true);
+  await page.keyboard.press('Escape');
+  await settle(page);
+  assert.deepStrictEqual(
+    await page.evaluate(() => [document.querySelector('dialog').open, isOpen]),
+    [false, false],
+  );
 });
 
 run('React tests', script);

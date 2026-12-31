@@ -3,7 +3,7 @@ import { createLiquidGlass, resolveEl } from './core.js';
 import { Spring } from './spring.js';
 import { createAnimator, type Animator } from './animate.js';
 import { ControlHandle, createFormProxy, markDisabled, onFormReset, setAttrs } from './control.js';
-import { nextFilterId, supportsBackdropFilter } from './filter.js';
+import { nextFilterId } from './filter.js';
 import type {
   LiquidButtonHandle,
   LiquidButtonEventMap,
@@ -88,6 +88,16 @@ function labelField(
   };
 }
 
+/** Set the text without moving the caret while the user is typing in the field. */
+function setFieldValue(field: HTMLInputElement | HTMLTextAreaElement, v: string): void {
+  if (field.value === v) return;
+  // Null for types without a text selection, such as email and number.
+  const caret = document.activeElement === field ? field.selectionStart : null;
+  const wasAtEnd = caret === field.value.length;
+  field.value = v;
+  if (caret !== null && !wasAtEnd) field.setSelectionRange(caret, caret);
+}
+
 /** Same rules as `<input accept>`, which browsers do not apply to dropped files. */
 function matchesAccept(file: File, accept: string): boolean {
   const rules = accept
@@ -104,7 +114,8 @@ function matchesAccept(file: File, accept: string): boolean {
 
 // ─── DOM event-listener tracker (auto-cleanup) ───────────────────────────────
 
-function makeCleanupTracker() {
+/** @internal */
+export function makeCleanupTracker() {
   const teardowns: Array<() => void> = [];
   function add(
     target: EventTarget,
@@ -396,6 +407,7 @@ export function createLiquidSwitch(
     specularSlope: 0.5,
     filterMode: 'composite',
     ...glassOpts,
+    backdrop: null, // The thumb sits on the track, which a backdrop would hide.
   }) as InternalGlass;
 
   const state = { chk: !!initialChecked, pd: false, ix: 0, xr: initialChecked ? 1 : 0 };
@@ -406,7 +418,6 @@ export function createLiquidSwitch(
     tc: new Spring(state.chk ? 1 : 0, 1000, 80),
     sr: new Spring(0.4, 100, 10),
   };
-  const useBackdrop = supportsBackdropFilter();
 
   const anim = createAnimator(Object.values(sp), (dt) => {
     if (!state.pd) sp.xr.setTarget(state.chk ? 1 : 0);
@@ -432,8 +443,6 @@ export function createLiquidSwitch(
     const b2 = Math.round(255 + (246 - 255) * tc);
     track.style.backgroundColor = `rgba(${r2},${g2},${b2},${0.05 + 0.45 * tc})`;
 
-    const cloneEl = thumb.querySelector<HTMLElement>('.lg-clone');
-    if (cloneEl && !useBackdrop) cloneEl.style.opacity = String(1 - bo);
     glass._setScale(glass._getMaxDisp() * sp.sr.update(dt));
   });
   const kick = anim.kick;
@@ -634,6 +643,7 @@ export function createLiquidSlider(
     specularSlope: 0.4,
     filterMode: 'composite',
     ...glassOpts,
+    backdrop: null, // The thumb sits on the track, which a backdrop would hide.
   }) as InternalGlass;
 
   // Rounding to the precision of step/min removes float noise (0.1 * 3 → 0.3, not 0.30000000000000004).
@@ -650,7 +660,6 @@ export function createLiquidSlider(
     bo: new Spring(1, 2000, 80),
     sr: new Spring(0.4, 100, 10),
   };
-  const useBackdrop = supportsBackdropFilter();
 
   function layout() {
     const pct = max > min ? (current - min) / (max - min) : 0;
@@ -669,8 +678,6 @@ export function createLiquidSlider(
       bo = sp.bo.update(dt);
     (thumb as HTMLElement).style.transform = `scale(${sc})`;
     (thumb as HTMLElement).style.backgroundColor = `rgba(255,255,255,${bo})`;
-    const cloneEl = thumb.querySelector<HTMLElement>('.lg-clone');
-    if (cloneEl && !useBackdrop) cloneEl.style.opacity = String(1 - bo);
     glass._setScale(glass._getMaxDisp() * sp.sr.update(dt));
   });
   const kick = anim.kick;
@@ -941,7 +948,7 @@ class LiquidInputHandleImpl
     return this._input.value;
   }
   set value(v: string) {
-    this._input.value = v;
+    setFieldValue(this._input, v);
   }
   focus(): this {
     this._input.focus();
@@ -1445,7 +1452,7 @@ class LiquidTextareaHandleImpl
     return this._ta.value;
   }
   set value(v: string) {
-    this._ta.value = v;
+    setFieldValue(this._ta, v);
     this._autoResize();
   }
   focus(): this {
@@ -2054,6 +2061,7 @@ export function createLiquidProgress(
     saturation: 1.2,
     specularSlope: 0.7,
     ...glassOpts,
+    backdrop: null, // This glass bends the fill, which a backdrop would hide.
   }) as InternalGlass;
 
   let current = Math.min(100, Math.max(0, initVal));

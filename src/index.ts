@@ -21,6 +21,13 @@ export {
   createLiquidProgress,
 } from './components.js';
 
+export {
+  createLiquidCard,
+  createLiquidDialog,
+  createLiquidTabs,
+  createLiquidNavbar,
+} from './layout.js';
+
 // ── Auto-init ────────────────────────────────────────────────────────────────
 export { init } from './init.js';
 
@@ -53,6 +60,7 @@ export type {
   ProfileFn,
   ProfileName,
   FilterMode,
+  Renderer,
   // Event maps
   LiquidGlassEventMap,
   LiquidButtonEventMap,
@@ -85,6 +93,17 @@ export type {
   LiquidDialHandle,
   LiquidTooltipHandle,
   LiquidProgressHandle,
+  LiquidCardOptions,
+  LiquidDialogOptions,
+  LiquidDialogEventMap,
+  LiquidDialogHandle,
+  LiquidTabItem,
+  LiquidTabsOptions,
+  LiquidTabsEventMap,
+  LiquidTabsHandle,
+  LiquidNavbarOptions,
+  LiquidNavbarEventMap,
+  LiquidNavbarHandle,
   AnyHandle,
   // Low-level
   FilterRefs,

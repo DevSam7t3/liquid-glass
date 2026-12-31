@@ -7,16 +7,27 @@ export interface AnyLiquidHandle {
   destroy(): void;
 }
 
-let profileIds = 0;
-const profileKeys = new WeakMap<object, number>();
+let lastIdentity = 0;
+const identities = new WeakMap<object, number>();
 
-/** Stable key for an options object. Functions (custom profiles) compare by identity. */
+/** Stable key for an options object. Functions, elements and refs compare by identity. */
 function keyOf(options: object): string {
   return JSON.stringify(options, (_k, v) => {
-    if (typeof v !== 'function') return v;
-    if (!profileKeys.has(v)) profileKeys.set(v, ++profileIds);
-    return `fn:${profileKeys.get(v)}`;
+    const byIdentity =
+      typeof v === 'function' ||
+      (typeof Element !== 'undefined' && v instanceof Element) ||
+      (v !== null && typeof v === 'object' && 'current' in v);
+    if (!byIdentity) return v;
+    if (!identities.has(v)) identities.set(v, ++lastIdentity);
+    return `id:${identities.get(v)}`;
   });
+}
+
+/** `backdrop` may be a ref. Refs are attached by the time effects run. */
+function withBackdrop<O extends object>(options: O): O {
+  const { backdrop } = options as { backdrop?: unknown };
+  if (!backdrop || typeof backdrop !== 'object' || !('current' in backdrop)) return options;
+  return { ...options, backdrop: backdrop.current };
 }
 
 export interface UseLiquidConfig<H extends AnyLiquidHandle, O extends object, V> {
@@ -57,7 +68,7 @@ export function useLiquid<H extends AnyLiquidHandle, O extends object, V = never
     const { create, options, bind, value, handleRef, disabled } = latest.current;
     const start = value && (value.controlled ?? kept.current?.value ?? value.initial);
     const h = create(host.current, {
-      ...options,
+      ...withBackdrop(options),
       ...(value ? value.option(start as V) : null),
       ...(disabled ? { disabled } : null),
     });

@@ -1,9 +1,11 @@
 /** Shared runner for the tests that need a real browser. */
 const assert = require('assert');
 const path = require('path');
-const { chromium } = require('playwright');
+const playwright = require('playwright');
 
 const ROOT = path.join(__dirname, '..');
+/** BROWSER=firefox or BROWSER=webkit runs the same tests in another engine. */
+const BROWSER = process.env.BROWSER || 'chromium';
 const tests = [];
 
 const test = (name, html, fn) => tests.push({ name, html, fn });
@@ -15,15 +17,19 @@ const center = async (page, selector) => {
 
 /** Pages load the UMD bundle, or `script` (source text) when given. */
 async function run(title, script) {
-  console.log(`liquid-glass — ${title}\n`);
-  const browser = await chromium.launch();
+  console.log(`liquid-glass — ${title} (${BROWSER})\n`);
+  const browser = await playwright[BROWSER].launch();
   let failed = 0;
   // One page at a time: background tabs do not get animation frames.
   for (const { name, html, fn } of tests) {
     const page = await browser.newPage();
     const errors = [];
     page.on('pageerror', (e) => errors.push(e.message));
-    page.on('console', (m) => ['warning', 'error'].includes(m.type()) && errors.push(m.text()));
+    page.on('console', (m) => {
+      // Software GL reports how slow it is. That says nothing about the library.
+      const isNoise = /GL Driver Message|WebGL.*software|willReadFrequently/i.test(m.text());
+      if (['warning', 'error'].includes(m.type()) && !isNoise) errors.push(m.text());
+    });
     try {
       await page.setContent(`<body style="background:#346">${html}</body>`);
       await page.addStyleTag({ path: path.join(ROOT, 'styles/liquid-glass.css') });
@@ -31,7 +37,9 @@ async function run(title, script) {
         script ? { content: script } : { path: path.join(ROOT, 'dist/liquid-glass.umd.js') },
       );
       await fn(page);
-      assert.deepStrictEqual(errors, []);
+      // A test that provokes a warning on purpose says so in page.expected.
+      const unexpected = errors.filter((e) => !page.expected?.test(e));
+      assert.deepStrictEqual(unexpected, []);
       console.log(`  ok  ${name}`);
     } catch (e) {
       failed++;
@@ -44,4 +52,4 @@ async function run(title, script) {
   if (failed) process.exitCode = 1;
 }
 
-module.exports = { ROOT, test, center, run };
+module.exports = { ROOT, BROWSER, test, center, run };

@@ -436,7 +436,7 @@
   <body>
     <!-- ══════════════════════════════════════════════ HEADER -->
     <header class="page-header">
-      <span class="badge">@avenra/liquid-glass · v1.3.0</span>
+      <span class="badge">@avenra/liquid-glass · v2.0.0</span>
       <h1 class="page-title">Liquid Glass</h1>
       <p class="page-sub">
         Physics-based SVG displacement lens for the web. One import. Zero dependencies.
@@ -903,6 +903,54 @@
         </div>
       </article>
 
+
+      <!-- 19 ── Backdrop -->
+      <article class="exhibit span-8">
+        <div class="exhibit-info">
+          <span class="exhibit-no">19</span>
+          <h2 class="exhibit-title">Glass in Every Browser</h2>
+          <p class="exhibit-desc">
+            A <code>backdrop</code> image makes Safari and Firefox refract too. With dispersion.
+          </p>
+        </div>
+        <div class="stage" style="padding: 0">
+          <img
+            id="heroImage"
+            crossorigin="anonymous"
+            alt=""
+            src="https://images.unsplash.com/photo-1550684848-fac1c5b4e853?q=80&w=1200&auto=format&fit=crop"
+            style="position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover"
+          />
+          <div id="heroCard" style="width: min(320px, 80%)">
+            <strong>Liquid card</strong>
+            <p style="margin: 0.5rem 0 0">The rim bends the photo behind it.</p>
+          </div>
+        </div>
+      </article>
+
+      <!-- 20 ── Tabs, navbar and dialog -->
+      <article class="exhibit span-4">
+        <div class="exhibit-info">
+          <span class="exhibit-no">20</span>
+          <h2 class="exhibit-title">Tabs, Navbar, Dialog</h2>
+          <p class="exhibit-desc">A springy pill, arrow keys and a native modal.</p>
+        </div>
+        <div class="stage" style="display: flex; flex-direction: column; gap: 24px">
+          <div class="orb" style="background: #0ea5e9; width: 220px; height: 220px; top: -40px"></div>
+          <nav id="demoNav">
+            <a href="#demoNav" aria-current="page">Home</a>
+            <a href="#demoNav">Docs</a>
+            <a href="#demoNav">About</a>
+          </nav>
+          <div id="demoTabs"></div>
+          <button id="dialogBtn"></button>
+        </div>
+      </article>
+      <dialog id="demoDialog" aria-labelledby="demoDialogTitle">
+        <h2 id="demoDialogTitle" style="margin-top: 0">Liquid dialog</h2>
+        <p>Escape, a click outside or the button closes it.</p>
+        <form method="dialog"><button id="dialogClose" type="submit"></button></form>
+      </dialog>
     </main>
 
     <!-- ══════════════════════════════════════════════ SCRIPTS -->
@@ -936,6 +984,10 @@
         createLiquidDial,
         createLiquidTooltip,
         createLiquidProgress,
+        createLiquidCard,
+        createLiquidDialog,
+        createLiquidTabs,
+        createLiquidNavbar,
         init,
         Spring,
         compute1D,
@@ -1236,6 +1288,23 @@
         .on('change', ({ value }) => log(dpLog, `change → ${value}`))
         .on('open', () => log(dpLog, 'opened'))
         .on('close', () => log(dpLog, 'closed'));
+
+      // ── 19  Backdrop ──────────────────────────────────────────────────────────────
+      createLiquidCard('#heroCard', { backdrop: '#heroImage', dispersion: 0.15 });
+
+      // ── 20  Tabs, navbar and dialog ───────────────────────────────────────────────
+      createLiquidNavbar('#demoNav').on('navigate', ({ link, event }) => {
+        event.preventDefault();
+        document.querySelector('#demoNav [aria-current]').removeAttribute('aria-current');
+        link.setAttribute('aria-current', 'page');
+      });
+      createLiquidTabs('#demoTabs', {
+        ariaLabel: 'Period',
+        items: ['Day', 'Week', 'Month'].map((label) => ({ value: label, label })),
+      });
+      const dialog = createLiquidDialog('#demoDialog');
+      createLiquidButton('#dialogBtn', { label: 'Open dialog' }).on('click', () => dialog.open());
+      createLiquidButton('#dialogClose', { label: 'Close' });
     </script>
   </body>
 </html>

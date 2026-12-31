@@ -52,7 +52,9 @@ npm run lint
 npm run format
 ```
 
-> **Note:** The SVG `backdrop-filter` displacement effect is **Chromium-only**. Use Chrome for visual testing.
+> **Note:** Chrome uses an SVG `backdrop-filter`, Safari and Firefox use WebGL (`src/webgl.ts`). Check visual changes in both.
+> Run the browser tests in another engine with `BROWSER=firefox` or `BROWSER=webkit`.
+>
 > **Git Hooks:** This project uses Husky to run linting and formatting on every commit. If your code doesn't meet the style guidelines, the commit will be blocked.
 
 ---
