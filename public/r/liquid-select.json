@@ -1,0 +1,16 @@
+{
+  "$schema": "https://ui.shadcn.com/schema/registry-item.json",
+  "name": "liquid-select",
+  "title": "Select",
+  "description": "Dropdown.",
+  "dependencies": ["@avenra/liquid-glass@^2.0.0"],
+  "files": [
+    {
+      "path": "registry/components/select/index.tsx",
+      "content": "'use client';\n\nimport * as React from 'react';\nimport { LiquidSelect as Base, type LiquidSelectProps } from '@avenra/liquid-glass/react';\nimport '@avenra/liquid-glass/styles';\n\nexport type { LiquidSelectProps };\n\n/** Dropdown. Set your project's defaults before {...props}. */\nexport const LiquidSelect = React.forwardRef<HTMLElement, LiquidSelectProps>((props, ref) => (\n  <Base ref={ref} {...props} />\n));\n\nLiquidSelect.displayName = 'LiquidSelect';\n",
+      "type": "registry:ui",
+      "target": "@components/ui/liquid-select.tsx"
+    }
+  ],
+  "type": "registry:ui"
+}

@@ -4,11 +4,25 @@
   "homepage": "https://docs.avenra.online/docs/liquid-glass/getting-started",
   "items": [
     {
+      "name": "liquid-glass",
+      "type": "registry:ui",
+      "title": "Glass",
+      "description": "Glass surface for any content.",
+      "dependencies": ["@avenra/liquid-glass@^2.0.0"],
+      "files": [
+        {
+          "path": "registry/components/glass/index.tsx",
+          "type": "registry:ui",
+          "target": "@components/ui/liquid-glass.tsx"
+        }
+      ]
+    },
+    {
       "name": "liquid-button",
       "type": "registry:ui",
       "title": "Button",
-      "description": "A liquid glass button.",
-      "dependencies": ["@avenra/liquid-glass"],
+      "description": "Button with press and hover springs.",
+      "dependencies": ["@avenra/liquid-glass@^2.0.0"],
       "files": [
         {
           "path": "registry/components/button/index.tsx",
@@ -18,11 +32,53 @@
       ]
     },
     {
+      "name": "liquid-switch",
+      "type": "registry:ui",
+      "title": "Switch",
+      "description": "On/off switch.",
+      "dependencies": ["@avenra/liquid-glass@^2.0.0"],
+      "files": [
+        {
+          "path": "registry/components/switch/index.tsx",
+          "type": "registry:ui",
+          "target": "@components/ui/liquid-switch.tsx"
+        }
+      ]
+    },
+    {
+      "name": "liquid-checkbox",
+      "type": "registry:ui",
+      "title": "Checkbox",
+      "description": "Checkbox with an optional label.",
+      "dependencies": ["@avenra/liquid-glass@^2.0.0"],
+      "files": [
+        {
+          "path": "registry/components/checkbox/index.tsx",
+          "type": "registry:ui",
+          "target": "@components/ui/liquid-checkbox.tsx"
+        }
+      ]
+    },
+    {
+      "name": "liquid-radio",
+      "type": "registry:ui",
+      "title": "Radio",
+      "description": "Radio group.",
+      "dependencies": ["@avenra/liquid-glass@^2.0.0"],
+      "files": [
+        {
+          "path": "registry/components/radio/index.tsx",
+          "type": "registry:ui",
+          "target": "@components/ui/liquid-radio.tsx"
+        }
+      ]
+    },
+    {
       "name": "liquid-slider",
       "type": "registry:ui",
       "title": "Slider",
-      "description": "A liquid glass slider.",
-      "dependencies": ["@avenra/liquid-glass"],
+      "description": "Range slider.",
+      "dependencies": ["@avenra/liquid-glass@^2.0.0"],
       "files": [
         {
           "path": "registry/components/slider/index.tsx",
@@ -32,16 +88,184 @@
       ]
     },
     {
-      "name": "liquid-switch",
+      "name": "liquid-dial",
       "type": "registry:ui",
-      "title": "Switch",
-      "description": "A liquid glass switch.",
-      "dependencies": ["@avenra/liquid-glass"],
+      "title": "Dial",
+      "description": "Rotary knob for an angle.",
+      "dependencies": ["@avenra/liquid-glass@^2.0.0"],
       "files": [
         {
-          "path": "registry/components/switch/index.tsx",
+          "path": "registry/components/dial/index.tsx",
           "type": "registry:ui",
-          "target": "@components/ui/liquid-switch.tsx"
+          "target": "@components/ui/liquid-dial.tsx"
+        }
+      ]
+    },
+    {
+      "name": "liquid-input",
+      "type": "registry:ui",
+      "title": "Input",
+      "description": "Single-line text field.",
+      "dependencies": ["@avenra/liquid-glass@^2.0.0"],
+      "files": [
+        {
+          "path": "registry/components/input/index.tsx",
+          "type": "registry:ui",
+          "target": "@components/ui/liquid-input.tsx"
+        }
+      ]
+    },
+    {
+      "name": "liquid-textarea",
+      "type": "registry:ui",
+      "title": "Textarea",
+      "description": "Multi-line text field that grows.",
+      "dependencies": ["@avenra/liquid-glass@^2.0.0"],
+      "files": [
+        {
+          "path": "registry/components/textarea/index.tsx",
+          "type": "registry:ui",
+          "target": "@components/ui/liquid-textarea.tsx"
+        }
+      ]
+    },
+    {
+      "name": "liquid-select",
+      "type": "registry:ui",
+      "title": "Select",
+      "description": "Dropdown.",
+      "dependencies": ["@avenra/liquid-glass@^2.0.0"],
+      "files": [
+        {
+          "path": "registry/components/select/index.tsx",
+          "type": "registry:ui",
+          "target": "@components/ui/liquid-select.tsx"
+        }
+      ]
+    },
+    {
+      "name": "liquid-date-picker",
+      "type": "registry:ui",
+      "title": "Date Picker",
+      "description": "Date field with a calendar.",
+      "dependencies": ["@avenra/liquid-glass@^2.0.0"],
+      "files": [
+        {
+          "path": "registry/components/date-picker/index.tsx",
+          "type": "registry:ui",
+          "target": "@components/ui/liquid-date-picker.tsx"
+        }
+      ]
+    },
+    {
+      "name": "liquid-file-upload",
+      "type": "registry:ui",
+      "title": "File Upload",
+      "description": "Drop zone for files.",
+      "dependencies": ["@avenra/liquid-glass@^2.0.0"],
+      "files": [
+        {
+          "path": "registry/components/file-upload/index.tsx",
+          "type": "registry:ui",
+          "target": "@components/ui/liquid-file-upload.tsx"
+        }
+      ]
+    },
+    {
+      "name": "liquid-progress",
+      "type": "registry:ui",
+      "title": "Progress",
+      "description": "Progress bar.",
+      "dependencies": ["@avenra/liquid-glass@^2.0.0"],
+      "files": [
+        {
+          "path": "registry/components/progress/index.tsx",
+          "type": "registry:ui",
+          "target": "@components/ui/liquid-progress.tsx"
+        }
+      ]
+    },
+    {
+      "name": "liquid-tooltip",
+      "type": "registry:ui",
+      "title": "Tooltip",
+      "description": "Hint on hover and focus.",
+      "dependencies": ["@avenra/liquid-glass@^2.0.0"],
+      "files": [
+        {
+          "path": "registry/components/tooltip/index.tsx",
+          "type": "registry:ui",
+          "target": "@components/ui/liquid-tooltip.tsx"
+        }
+      ]
+    },
+    {
+      "name": "liquid-cursor",
+      "type": "registry:ui",
+      "title": "Cursor",
+      "description": "Glass orb that replaces the mouse cursor.",
+      "dependencies": ["@avenra/liquid-glass@^2.0.0"],
+      "files": [
+        {
+          "path": "registry/components/cursor/index.tsx",
+          "type": "registry:ui",
+          "target": "@components/ui/liquid-cursor.tsx"
+        }
+      ]
+    },
+    {
+      "name": "liquid-card",
+      "type": "registry:ui",
+      "title": "Card",
+      "description": "Padded glass panel.",
+      "dependencies": ["@avenra/liquid-glass@^2.0.0"],
+      "files": [
+        {
+          "path": "registry/components/card/index.tsx",
+          "type": "registry:ui",
+          "target": "@components/ui/liquid-card.tsx"
+        }
+      ]
+    },
+    {
+      "name": "liquid-dialog",
+      "type": "registry:ui",
+      "title": "Dialog",
+      "description": "Modal dialog.",
+      "dependencies": ["@avenra/liquid-glass@^2.0.0"],
+      "files": [
+        {
+          "path": "registry/components/dialog/index.tsx",
+          "type": "registry:ui",
+          "target": "@components/ui/liquid-dialog.tsx"
+        }
+      ]
+    },
+    {
+      "name": "liquid-tabs",
+      "type": "registry:ui",
+      "title": "Tabs",
+      "description": "Tabs or a segmented control.",
+      "dependencies": ["@avenra/liquid-glass@^2.0.0"],
+      "files": [
+        {
+          "path": "registry/components/tabs/index.tsx",
+          "type": "registry:ui",
+          "target": "@components/ui/liquid-tabs.tsx"
+        }
+      ]
+    },
+    {
+      "name": "liquid-navbar",
+      "type": "registry:ui",
+      "title": "Navbar",
+      "description": "Navigation bar with a moving pill.",
+      "dependencies": ["@avenra/liquid-glass@^2.0.0"],
+      "files": [
+        {
+          "path": "registry/components/navbar/index.tsx",
+          "type": "registry:ui",
+          "target": "@components/ui/liquid-navbar.tsx"
         }
       ]
     }

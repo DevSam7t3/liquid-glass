@@ -60,6 +60,7 @@ export function createFilterSVG(cfg: FilterSVGConfig): FilterSVGResult {
     saturation = 1.3,
     specularSlope = 0.8,
     filterMode = 'screen' as FilterMode,
+    dispersion = 0,
   } = cfg;
 
   const svg = document.createElementNS(SVG_NS, 'svg') as SVGSVGElement;
@@ -89,15 +90,49 @@ export function createFilterSVG(cfg: FilterSVGConfig): FilterSVGResult {
   filter.appendChild(dispImgEl);
 
   // 3 — displacement
-  const dispMapEl = svgEl<SVGFEDisplacementMapElement>('feDisplacementMap', {
-    in: 'blurred',
-    in2: 'displacement_map',
-    scale,
-    xChannelSelector: 'R',
-    yChannelSelector: 'G',
-    result: 'displaced',
-  });
-  filter.appendChild(dispMapEl);
+  const displace = (by: number, result: string) => {
+    const node = svgEl<SVGFEDisplacementMapElement>('feDisplacementMap', {
+      in: 'blurred',
+      in2: 'displacement_map',
+      scale: by,
+      xChannelSelector: 'R',
+      yChannelSelector: 'G',
+      result,
+    });
+    filter.appendChild(node);
+    return node;
+  };
+
+  let dispMapEl: SVGFEDisplacementMapElement;
+  let dispersed: FilterRefs['dispersed'];
+  if (dispersion > 0) {
+    // Real glass bends blue and red by different amounts. Displace each channel on its
+    // own, keep only that channel, then add the three together.
+    const channel = (from: string, row: number) => {
+      const values = [0, 1, 2]
+        .map((i) => [0, 1, 2, 3, 4].map((j) => (i === row && j === row ? 1 : 0)).join(' '))
+        .concat('0 0 0 1 0')
+        .join(' ');
+      filter.appendChild(
+        svgEl('feColorMatrix', { in: from, type: 'matrix', values, result: `${from}_only` }),
+      );
+    };
+    const add = (a: string, b: string, result: string) =>
+      filter.appendChild(
+        svgEl('feComposite', { in: a, in2: b, operator: 'arithmetic', k2: 1, k3: 1, result }),
+      );
+    const red = displace(scale * (1 + dispersion), 'red');
+    channel('red', 0);
+    dispMapEl = displace(scale, 'green');
+    channel('green', 1);
+    const blue = displace(scale * (1 - dispersion), 'blue');
+    channel('blue', 2);
+    add('red_only', 'green_only', 'red_green');
+    add('red_green', 'blue_only', 'displaced');
+    dispersed = { red, blue, amount: dispersion };
+  } else {
+    dispMapEl = displace(scale, 'displaced');
+  }
 
   // 4 — saturation
   const satEl = svgEl<SVGFEColorMatrixElement>('feColorMatrix', {
@@ -157,6 +192,7 @@ export function createFilterSVG(cfg: FilterSVGConfig): FilterSVGResult {
   svg.appendChild(defs);
 
   const refs: FilterRefs = { dispImgEl, specImgEl, dispMapEl, blurEl, satEl };
+  if (dispersed) refs.dispersed = dispersed;
   return { svg, refs };
 }
 
@@ -167,4 +203,9 @@ export function injectImages(refs: FilterRefs, dispUrl: string, specUrl: string)
 
 export function setScale(refs: FilterRefs, scale: number): void {
   refs.dispMapEl.setAttribute('scale', String(scale));
+  if (refs.dispersed) {
+    const { red, blue, amount } = refs.dispersed;
+    red.setAttribute('scale', String(scale * (1 + amount)));
+    blue.setAttribute('scale', String(scale * (1 - amount)));
+  }
 }

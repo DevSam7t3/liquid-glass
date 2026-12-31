@@ -1,0 +1,16 @@
+{
+  "$schema": "https://ui.shadcn.com/schema/registry-item.json",
+  "name": "liquid-date-picker",
+  "title": "Date Picker",
+  "description": "Date field with a calendar.",
+  "dependencies": ["@avenra/liquid-glass@^2.0.0"],
+  "files": [
+    {
+      "path": "registry/components/date-picker/index.tsx",
+      "content": "'use client';\n\nimport * as React from 'react';\nimport { LiquidDatePicker as Base, type LiquidDatePickerProps } from '@avenra/liquid-glass/react';\nimport '@avenra/liquid-glass/styles';\n\nexport type { LiquidDatePickerProps };\n\n/** Date field with a calendar. Set your project's defaults before {...props}. */\nexport const LiquidDatePicker = React.forwardRef<HTMLElement, LiquidDatePickerProps>(\n  (props, ref) => <Base ref={ref} {...props} />,\n);\n\nLiquidDatePicker.displayName = 'LiquidDatePicker';\n",
+      "type": "registry:ui",
+      "target": "@components/ui/liquid-date-picker.tsx"
+    }
+  ],
+  "type": "registry:ui"
+}

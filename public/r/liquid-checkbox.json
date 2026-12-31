@@ -1,0 +1,16 @@
+{
+  "$schema": "https://ui.shadcn.com/schema/registry-item.json",
+  "name": "liquid-checkbox",
+  "title": "Checkbox",
+  "description": "Checkbox with an optional label.",
+  "dependencies": ["@avenra/liquid-glass@^2.0.0"],
+  "files": [
+    {
+      "path": "registry/components/checkbox/index.tsx",
+      "content": "'use client';\n\nimport * as React from 'react';\nimport { LiquidCheckbox as Base, type LiquidCheckboxProps } from '@avenra/liquid-glass/react';\nimport '@avenra/liquid-glass/styles';\n\nexport type { LiquidCheckboxProps };\n\n/** Checkbox with an optional label. Set your project's defaults before {...props}. */\nexport const LiquidCheckbox = React.forwardRef<HTMLElement, LiquidCheckboxProps>((props, ref) => (\n  <Base ref={ref} {...props} />\n));\n\nLiquidCheckbox.displayName = 'LiquidCheckbox';\n",
+      "type": "registry:ui",
+      "target": "@components/ui/liquid-checkbox.tsx"
+    }
+  ],
+  "type": "registry:ui"
+}

@@ -7,6 +7,28 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [2.0.0] - Unreleased
+
+### Added
+
+- Real refraction in Safari and Firefox: the `backdrop` option takes an image, video or canvas and bends it with WebGL, using the same maps as the Chrome version
+- `renderer` option to force `'svg'`, `'webgl'` or `'blur'`
+- `dispersion` option for colour fringing at the rim, in both renderers
+- `createLiquidCard()`, `createLiquidDialog()`, `createLiquidTabs()` and `createLiquidNavbar()`, with React components for each
+- shadcn registry: all 19 components, up from three
+- `init()` reads `data-liquid-card`, `data-liquid-dialog` and `data-liquid-navbar`, plus `data-backdrop`, `data-renderer` and `data-dispersion`
+
+### Changed
+
+- The shadcn button, slider and switch now build on the React package and share its props. Files already copied into a project are not affected
+- **Breaking:** the unused `.lg-clone` and `.lg-clone-world` elements and their CSS are gone
+- **Breaking:** where the SVG filter is not used, its `<svg>` is no longer added to the element
+- Browsers that only show the blur no longer compute refraction maps
+
+### Fixed
+
+- Controlled React inputs keep the caret in place when the parent changes the text
+
 ## [1.3.0] - 2026-12-31
 
 ### Added
@@ -104,7 +126,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Spring physics engine (`Spring` class) exposed as a low-level export
 - Full low-level API: `compute1D`, `compute2D`, `computeSpecular`, `buildMaps`, `createFilterSVG`, `setScale`
 
-[unreleased]: https://github.com/DevSam7t3/liquid-glass/compare/v1.3.0...HEAD
+[unreleased]: https://github.com/DevSam7t3/liquid-glass/compare/v2.0.0...HEAD
+[2.0.0]: https://github.com/DevSam7t3/liquid-glass/compare/v1.3.0...v2.0.0
 [1.3.0]: https://github.com/DevSam7t3/liquid-glass/compare/v1.2.1...v1.3.0
 [1.2.1]: https://github.com/DevSam7t3/liquid-glass/compare/v1.2.0...v1.2.1
 [1.2.0]: https://github.com/DevSam7t3/liquid-glass/compare/v1.1.0...v1.2.0

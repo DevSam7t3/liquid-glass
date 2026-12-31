@@ -1,0 +1,16 @@
+{
+  "$schema": "https://ui.shadcn.com/schema/registry-item.json",
+  "name": "liquid-navbar",
+  "title": "Navbar",
+  "description": "Navigation bar with a moving pill.",
+  "dependencies": ["@avenra/liquid-glass@^2.0.0"],
+  "files": [
+    {
+      "path": "registry/components/navbar/index.tsx",
+      "content": "'use client';\n\nimport * as React from 'react';\nimport { LiquidNavbar as Base, type LiquidNavbarProps } from '@avenra/liquid-glass/react';\nimport '@avenra/liquid-glass/styles';\n\nexport type { LiquidNavbarProps };\n\n/** Navigation bar with a moving pill. Set your project's defaults before {...props}. */\nexport const LiquidNavbar = React.forwardRef<HTMLElement, LiquidNavbarProps>((props, ref) => (\n  <Base ref={ref} {...props} />\n));\n\nLiquidNavbar.displayName = 'LiquidNavbar';\n",
+      "type": "registry:ui",
+      "target": "@components/ui/liquid-navbar.tsx"
+    }
+  ],
+  "type": "registry:ui"
+}

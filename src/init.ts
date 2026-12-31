@@ -14,7 +14,10 @@ import {
   createLiquidDial,
   createLiquidProgress,
 } from './components.js';
+import { createLiquidCard, createLiquidDialog, createLiquidNavbar } from './layout.js';
 import type {
+  LiquidDialogOptions,
+  LiquidNavbarOptions,
   AnyHandle,
   InitOptions,
   LiquidGlassHandle,
@@ -60,6 +63,9 @@ function parseDataset(ds: DOMStringMap, numericRange: boolean): Record<string, u
   str('profile');
   str('filterMode');
   str('accept');
+  str('backdrop');
+  str('renderer');
+  num('dispersion');
   str('name');
   str('id');
   str('ariaLabel');
@@ -72,6 +78,8 @@ function parseDataset(ds: DOMStringMap, numericRange: boolean): Record<string, u
   bool('multiple');
   bool('disabled');
   bool('required');
+  bool('sticky');
+  bool('closeOnBackdrop');
   num('step');
   num('rows');
   num('size');
@@ -165,6 +173,9 @@ export function init(options: InitOptions = {}): AnyHandle[] {
     (el, opts) => createLiquidProgress(el, opts as LiquidProgressOptions),
     true,
   );
+  apply('[data-liquid-card]', (el, opts) => createLiquidCard(el, opts as LiquidGlassOptions));
+  apply('[data-liquid-dialog]', (el, opts) => createLiquidDialog(el, opts as LiquidDialogOptions));
+  apply('[data-liquid-navbar]', (el, opts) => createLiquidNavbar(el, opts as LiquidNavbarOptions));
   apply('[data-liquid-glass]', (el, opts) => createLiquidGlass(el, opts as LiquidGlassOptions));
 
   return handles;

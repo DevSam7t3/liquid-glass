@@ -8,9 +8,11 @@ import {
   cloneElement,
   createElement,
   forwardRef,
+  Fragment,
   isValidElement,
   useCallback,
   useRef,
+  useState,
   type ButtonHTMLAttributes,
   type ForwardedRef,
   type HTMLAttributes,
@@ -20,18 +22,22 @@ import {
 } from 'react';
 import {
   createLiquidButton,
+  createLiquidCard,
   createLiquidCheckbox,
   createLiquidCursor,
   createLiquidDatePicker,
   createLiquidDial,
+  createLiquidDialog,
   createLiquidFileUpload,
   createLiquidGlass,
   createLiquidInput,
+  createLiquidNavbar,
   createLiquidProgress,
   createLiquidRadio,
   createLiquidSelect,
   createLiquidSlider,
   createLiquidSwitch,
+  createLiquidTabs,
   createLiquidTextarea,
   createLiquidTooltip,
 } from '../index.js';
@@ -46,6 +52,12 @@ import type {
   LiquidDatePickerHandle,
   LiquidDatePickerOptions,
   LiquidDialHandle,
+  LiquidDialogHandle,
+  LiquidDialogOptions,
+  LiquidNavbarHandle,
+  LiquidNavbarOptions,
+  LiquidTabsHandle,
+  LiquidTabsOptions,
   LiquidDialOptions,
   LiquidFileUploadHandle,
   LiquidFileUploadOptions,
@@ -97,7 +109,12 @@ interface Checkable {
 /** Component options without the ones React handles itself. */
 type Opts<O> = Omit<O, 'value' | 'checked' | 'ariaLabel'>;
 
-type Props<Own> = Own & HostProps<Own>;
+/** In React, `backdrop` may also be a ref to the media element. */
+type WithRef<Own> = 'backdrop' extends keyof Own
+  ? Omit<Own, 'backdrop'> & { backdrop?: string | Element | RefObject<Element | null> | null }
+  : Own;
+
+type Props<Own> = WithRef<Own> & HostProps<Own>;
 
 // ─── Prop splitting ──────────────────────────────────────────────────────────
 
@@ -113,6 +130,9 @@ const GLASS_KEYS = [
   'saturation',
   'specularSlope',
   'filterMode',
+  'dispersion',
+  'backdrop',
+  'renderer',
 ] as const satisfies readonly (keyof GlassOptions)[];
 
 /** Separate component options from DOM props, dropping undefined options. */
@@ -184,7 +204,7 @@ export const LiquidGlass = forwardRef<HTMLElement, LiquidGlassProps>(function Li
   return createElement('div', { ...rest, ref: useMergedRef(host, ref) }, children);
 });
 
-export type LiquidButtonProps = Omit<Opts<LiquidButtonOptions>, 'label'> &
+export type LiquidButtonProps = WithRef<Omit<Opts<LiquidButtonOptions>, 'label'>> &
   Omit<ButtonHTMLAttributes<HTMLButtonElement>, keyof GlassOptions> & {
     handleRef?: HandleRef<LiquidButtonHandle>;
   };
@@ -762,6 +782,174 @@ export const LiquidFileUpload = forwardRef<HTMLElement, LiquidFileUploadProps>(
     });
   },
 );
+
+// ─── Layout ──────────────────────────────────────────────────────────────────
+
+export type LiquidCardProps = Props<
+  GlassOptions & { children?: ReactNode; handleRef?: HandleRef<LiquidGlassHandle> }
+>;
+
+/** Padded, rounded glass panel. */
+export const LiquidCard = forwardRef<HTMLElement, LiquidCardProps>(function LiquidCard(
+  { children, handleRef, className, ...props },
+  ref,
+) {
+  const { options, rest } = split<GlassOptions>(props, []);
+  const host = useLiquid<LiquidGlassHandle, GlassOptions>({
+    create: createLiquidCard,
+    options,
+    handleRef,
+  });
+  return createElement(
+    'div',
+    { ...rest, className: cx('lg-card', className), ref: useMergedRef(host, ref) },
+    children,
+  );
+});
+
+export type LiquidDialogProps = Props<
+  Omit<LiquidDialogOptions, 'ariaLabel'> & {
+    /** Whether the dialog is showing. */
+    open: boolean;
+    /** Called with `false` when the user closes the dialog. */
+    onOpenChange?: (open: boolean) => void;
+    children?: ReactNode;
+    handleRef?: HandleRef<LiquidDialogHandle>;
+  }
+>;
+
+/** Modal dialog on a native `<dialog>`. */
+export const LiquidDialog = forwardRef<HTMLElement, LiquidDialogProps>(function LiquidDialog(
+  { open, onOpenChange, children, handleRef, className, ...props },
+  ref,
+) {
+  const { options, rest } = split<LiquidDialogOptions>(props, ['closeOnBackdrop']);
+  const latest = useLatest({ open, onOpenChange });
+  const host = useLiquid<LiquidDialogHandle, LiquidDialogOptions, boolean>({
+    create: createLiquidDialog,
+    options,
+    value: {
+      controlled: open,
+      initial: false,
+      get: (h) => h.isOpen,
+      set: (h, v) => void (v ? h.open() : h.close()),
+      option: () => ({}),
+    },
+    bind: (h, notify) =>
+      h.on('close', () => {
+        // Closing because the parent said so is not news to the parent.
+        if (!latest.current.open) return;
+        latest.current.onOpenChange?.(false);
+        notify();
+      }),
+    handleRef,
+  });
+  return createElement(
+    'dialog',
+    { ...rest, className: cx('lg-dialog', className), ref: useMergedRef(host, ref) },
+    children,
+  );
+});
+
+export interface LiquidTabsItem {
+  value: string;
+  label: string;
+  /** Panel shown while the tab is active. Leave out for a plain segmented control. */
+  content?: ReactNode;
+}
+
+export type LiquidTabsProps = Props<
+  Omit<Opts<LiquidTabsOptions>, 'items'> &
+    Valued<string> & {
+      items: LiquidTabsItem[];
+      onValueChange?: (value: string) => void;
+      handleRef?: HandleRef<LiquidTabsHandle>;
+    }
+>;
+
+/** Tabs with panels, or a segmented control when no item has `content`. */
+export const LiquidTabs = forwardRef<HTMLElement, LiquidTabsProps>(function LiquidTabs(
+  { items, value, defaultValue, onValueChange, disabled, handleRef, className, ...props },
+  ref,
+) {
+  const { options, rest } = split<Partial<LiquidTabsOptions>>(props, []);
+  const [picked, setPicked] = useState(defaultValue ?? items[0]?.value ?? '');
+  const active = value ?? picked;
+  const panels = useRef(new Map<string, HTMLElement>());
+  const change = useLatest(onValueChange);
+  const host = useLiquid<LiquidTabsHandle, LiquidTabsOptions, string>({
+    create: (el, o) =>
+      createLiquidTabs(el, {
+        ...o,
+        items: o.items.map((item) => ({ ...item, panel: panels.current.get(item.value) })),
+      }),
+    options: { ...options, items: items.map(({ value: v, label }) => ({ value: v, label })) },
+    value: valueOf(value, picked),
+    disabled,
+    bind: (h, notify) =>
+      h.on('change', (e) => {
+        setPicked(e.value);
+        change.current?.(e.value);
+        notify();
+      }),
+    handleRef,
+  });
+  return createElement(
+    Fragment,
+    null,
+    createElement('div', {
+      ...rest,
+      className: cx('lg-tabs', className, disabled),
+      ref: useMergedRef(host, ref),
+    }),
+    items
+      .filter((item) => item.content !== undefined)
+      .map((item) =>
+        createElement(
+          'div',
+          {
+            key: item.value,
+            hidden: item.value !== active,
+            ref: (el: HTMLElement | null) => {
+              if (el) panels.current.set(item.value, el);
+              else panels.current.delete(item.value);
+            },
+          },
+          item.content,
+        ),
+      ),
+  );
+});
+
+export type LiquidNavbarProps = Props<
+  Omit<LiquidNavbarOptions, 'ariaLabel'> & {
+    /** Links. Mark the current one with `aria-current="page"`. */
+    children?: ReactNode;
+    handleRef?: HandleRef<LiquidNavbarHandle>;
+  }
+>;
+
+/** Glass navigation bar. The pill follows `aria-current`, the pointer and focus. */
+export const LiquidNavbar = forwardRef<HTMLElement, LiquidNavbarProps>(function LiquidNavbar(
+  { children, handleRef, className, ...props },
+  ref,
+) {
+  const { options, rest } = split<LiquidNavbarOptions>(props, ['links', 'sticky']);
+  const host = useLiquid<LiquidNavbarHandle, LiquidNavbarOptions>({
+    create: createLiquidNavbar,
+    options,
+    handleRef,
+  });
+  return createElement(
+    'nav',
+    {
+      ...rest,
+      className: cx(options.sticky ? 'lg-navbar lg-navbar-sticky' : 'lg-navbar', className),
+      ref: useMergedRef(host, ref),
+    },
+    children,
+  );
+});
 
 /** Always-current callbacks, so inline functions do not rebuild the component. */
 function useLatest<T>(value: T): { current: T } {

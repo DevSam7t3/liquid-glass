@@ -14,7 +14,7 @@
 
 Physics-based liquid glass UI effect for the web. Snell's law refraction baked into an SVG displacement map, specular rim light, spring animations — zero runtime dependencies.
 
-> **Browser note:** The SVG displacement effect requires `backdrop-filter: url()` which is **Chromium-only**. All other browsers receive a CSS `blur + saturate` fallback that still looks like frosted glass.
+> **Browser note:** Chrome and Edge bend the live page. Safari and Firefox cannot, so there you name an image, video or canvas as the [`backdrop`](#safari-and-firefox) and get the same refraction through WebGL. Without one they show frosted blur.
 
 ---
 
@@ -105,20 +105,47 @@ export function Settings() {
 }
 ```
 
-| Component                                       | Value props                      | Callbacks                            |
-| ----------------------------------------------- | -------------------------------- | ------------------------------------ |
-| `LiquidGlass`, `LiquidCursor`                   | —                                | `onResize` (glass only)              |
-| `LiquidButton`                                  | —                                | `onClick` and other DOM events       |
-| `LiquidSwitch`, `LiquidCheckbox`                | `checked` / `defaultChecked`     | `onCheckedChange`                    |
-| `LiquidSlider`                                  | `value` / `defaultValue`         | `onValueChange`, `onValueCommit`     |
-| `LiquidDial`, `LiquidRadio`                     | `value` / `defaultValue`         | `onValueChange`                      |
-| `LiquidInput`, `LiquidTextarea`, `LiquidSelect` | `value` / `defaultValue`         | `onValueChange`, `onFocus`, `onBlur` |
-| `LiquidDatePicker`                              | `value` / `defaultValue`         | `onValueChange`, `onOpenChange`      |
-| `LiquidFileUpload`                              | —                                | `onFilesChange`                      |
-| `LiquidProgress`                                | `value`                          | —                                    |
-| `LiquidTooltip`                                 | `text`, one child as the trigger | `onOpenChange`                       |
+| Component                                       | Value props                                      | Callbacks                            |
+| ----------------------------------------------- | ------------------------------------------------ | ------------------------------------ |
+| `LiquidGlass`, `LiquidCursor`                   | —                                                | `onResize` (glass only)              |
+| `LiquidButton`                                  | —                                                | `onClick` and other DOM events       |
+| `LiquidSwitch`, `LiquidCheckbox`                | `checked` / `defaultChecked`                     | `onCheckedChange`                    |
+| `LiquidSlider`                                  | `value` / `defaultValue`                         | `onValueChange`, `onValueCommit`     |
+| `LiquidDial`, `LiquidRadio`                     | `value` / `defaultValue`                         | `onValueChange`                      |
+| `LiquidInput`, `LiquidTextarea`, `LiquidSelect` | `value` / `defaultValue`                         | `onValueChange`, `onFocus`, `onBlur` |
+| `LiquidDatePicker`                              | `value` / `defaultValue`                         | `onValueChange`, `onOpenChange`      |
+| `LiquidFileUpload`                              | —                                                | `onFilesChange`                      |
+| `LiquidProgress`                                | `value`                                          | —                                    |
+| `LiquidCard`, `LiquidNavbar`                    | —                                                | —                                    |
+| `LiquidDialog`                                  | `open`                                           | `onOpenChange`                       |
+| `LiquidTabs`                                    | `items` with `content`, `value` / `defaultValue` | `onValueChange`                      |
+| `LiquidTooltip`                                 | `text`, one child as the trigger                 | `onOpenChange`                       |
 
 Every component also takes the options from the API reference as props, a `ref` to its host element, and a `handleRef` for the imperative handle. Changing an option such as `max` or `bezelWidth` rebuilds the component and keeps its current value. The components work in StrictMode and are marked `'use client'` for Next.js.
+
+---
+
+## Safari and Firefox
+
+Point the glass at the media it sits on:
+
+```html
+<img id="hero" src="/hero.jpg" />
+<div id="card">Hello</div>
+```
+
+```ts
+createLiquidCard('#card', { backdrop: '#hero', dispersion: 0.15 });
+```
+
+In React, pass a ref: `<LiquidCard backdrop={heroRef}>`.
+
+- `backdrop` takes an `<img>`, `<video>` or `<canvas>`, or a selector for one. Videos and canvases stay live.
+- `object-fit` and `object-position` are followed. Rotated glass or media is not.
+- Only the media bends. Page text between the glass and the media does not show through the glass.
+- Media from another origin needs CORS: set `crossorigin="anonymous"` and serve it with the right header. Otherwise the glass falls back to blur and logs a warning.
+- Switch, slider and progress ignore `backdrop`, because their glass sits on their own track.
+- Chrome and Edge ignore it too, unless you set `renderer: 'webgl'`.
 
 ---
 
@@ -191,18 +218,21 @@ On a light background, set `data-lg-theme="light"` on `<html>` or any container.
 
 ### Common options (all components inherit these)
 
-| Option             | Type                                                    | Default            | Description                                           |
-| ------------------ | ------------------------------------------------------- | ------------------ | ----------------------------------------------------- |
-| `bezelWidth`       | `number`                                                | `20`               | Refractive bezel rim width in px                      |
-| `glassThickness`   | `number`                                                | `80`               | Virtual glass depth (larger = more lateral ray drift) |
-| `refractiveIndex`  | `number`                                                | `1.5`              | Index of refraction n₂ (1.0 = no bend, 2.0 = strong)  |
-| `profile`          | `'convexSquircle' \| 'convexCircle' \| 'concave' \| fn` | `'convexSquircle'` | Bezel surface shape                                   |
-| `blur`             | `number`                                                | `0.5`              | Pre-displacement Gaussian blur stdDeviation           |
-| `saturation`       | `number`                                                | `1.3`              | Post-displacement colour saturation multiplier        |
-| `specularSlope`    | `number`                                                | `0.8`              | Specular highlight intensity 0–1                      |
-| `filterMode`       | `'screen' \| 'composite'`                               | `'screen'`         | SVG filter blend pipeline                             |
-| `width` / `height` | `number`                                                | auto               | Override element dimensions for map generation        |
-| `radius`           | `number \| null`                                        | auto               | Corner radius override (null = read from CSS)         |
+| Option             | Type                                                    | Default            | Description                                                     |
+| ------------------ | ------------------------------------------------------- | ------------------ | --------------------------------------------------------------- |
+| `bezelWidth`       | `number`                                                | `20`               | Refractive bezel rim width in px                                |
+| `glassThickness`   | `number`                                                | `80`               | Virtual glass depth (larger = more lateral ray drift)           |
+| `refractiveIndex`  | `number`                                                | `1.5`              | Index of refraction n₂ (1.0 = no bend, 2.0 = strong)            |
+| `profile`          | `'convexSquircle' \| 'convexCircle' \| 'concave' \| fn` | `'convexSquircle'` | Bezel surface shape                                             |
+| `blur`             | `number`                                                | `0.5`              | Pre-displacement Gaussian blur stdDeviation                     |
+| `saturation`       | `number`                                                | `1.3`              | Post-displacement colour saturation multiplier                  |
+| `specularSlope`    | `number`                                                | `0.8`              | Specular highlight intensity 0–1                                |
+| `filterMode`       | `'screen' \| 'composite'`                               | `'screen'`         | SVG filter blend pipeline                                       |
+| `dispersion`       | `number`                                                | `0`                | Colour fringing at the rim, 0 to 1. Try `0.15`                  |
+| `backdrop`         | `string \| Element`                                     | none               | Image, video or canvas behind the glass, for Safari and Firefox |
+| `renderer`         | `'auto' \| 'svg' \| 'webgl' \| 'blur'`                  | `'auto'`           | Force a renderer                                                |
+| `width` / `height` | `number`                                                | auto               | Override element dimensions for map generation                  |
+| `radius`           | `number \| null`                                        | auto               | Corner radius override (null = read from CSS)                   |
 
 ### Common handle API (every factory returns this)
 
@@ -428,6 +458,68 @@ bar.destroy();
 
 ---
 
+### `createLiquidCard(target, options?)`
+
+Padded, rounded glass panel around existing content. Same handle as `createLiquidGlass`.
+
+---
+
+### `createLiquidDialog(target, options?)`
+
+Modal on a native `<dialog>`, so the browser handles the focus trap, Escape and returning focus.
+
+```ts
+const dialog = createLiquidDialog('#confirm'); // must be a <dialog>
+dialog.on('close', ({ returnValue }) => console.log(returnValue));
+dialog.open();
+```
+
+| Option            | Type      | Default |
+| ----------------- | --------- | ------- |
+| `closeOnBackdrop` | `boolean` | `true`  |
+
+Events: `open`, `close` (`{ returnValue }`), `destroy`. Handle: `open()`, `close(returnValue?)`, `isOpen`.
+
+---
+
+### `createLiquidTabs(target, options)`
+
+Tabs, or a segmented control when the items have no `panel`.
+
+```ts
+const tabs = createLiquidTabs('#tabs', {
+  ariaLabel: 'Views',
+  items: [
+    { value: 'list', label: 'List', panel: '#list' },
+    { value: 'grid', label: 'Grid', panel: '#grid' },
+  ],
+});
+tabs.on('change', ({ value }) => console.log(value));
+```
+
+Handle: `value`, `disabled`. Arrow keys, Home and End switch tabs.
+
+---
+
+### `createLiquidNavbar(target, options?)`
+
+Glass bar around existing links. A pill marks the link with `aria-current` and follows the pointer and focus.
+
+```ts
+const nav = createLiquidNavbar('#nav', { sticky: true });
+nav.on('navigate', ({ link, event }) => {
+  event.preventDefault();
+  nav.setActive(link);
+});
+```
+
+| Option   | Type      | Default       |
+| -------- | --------- | ------------- |
+| `links`  | `string`  | `'a, button'` |
+| `sticky` | `boolean` | `false`       |
+
+---
+
 ### `init(options?)`
 
 Scan the DOM for `data-liquid-*` attributes and apply the matching factory automatically.
@@ -537,10 +629,13 @@ requestAnimationFrame(function loop() {
 
 ## Browser compatibility
 
-| Feature                                | Chrome | Edge | Firefox | Safari |
-| -------------------------------------- | ------ | ---- | ------- | ------ |
-| SVG displacement + specular refraction | ✓      | ✓    | —       | —      |
-| CSS blur/saturate fallback             | ✓      | ✓    | ✓       | ✓      |
+| Feature                                      | Chrome | Edge | Firefox | Safari |
+| -------------------------------------------- | ------ | ---- | ------- | ------ |
+| Refracts the live page                       | ✓      | ✓    | —       | —      |
+| Refracts a `backdrop` image, video or canvas | ✓      | ✓    | ✓       | ✓      |
+| Frosted blur without a `backdrop`            | ✓      | ✓    | ✓       | ✓      |
+
+The test suite runs in Chromium, Firefox and WebKit.
 
 ---
 

@@ -119,12 +119,14 @@ test('React entry renders on the server and shares the core bundle', () => {
   const props = {
     LiquidTooltip: { text: 'tip', children: createElement('button', null, 'x') },
     LiquidProgress: { value: 10 },
+    LiquidTabs: { items: [{ value: 'a', label: 'a', content: 'x' }] },
+    LiquidDialog: { open: true },
   };
   const names = Object.keys(components);
-  assert.strictEqual(names.length, 15);
+  assert.strictEqual(names.length, 19);
   for (const n of names) {
     const html = renderToString(createElement(components[n], props[n]));
-    assert.ok(/^<(div|span|button)/.test(html), `${n}: ${html}`);
+    assert.ok(/^<(div|span|button|nav|dialog)/.test(html), `${n}: ${html}`);
   }
   const fs = require('fs');
   const file = fs.readFileSync(require.resolve('../dist/react.mjs'), 'utf8');

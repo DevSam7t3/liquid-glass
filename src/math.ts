@@ -223,16 +223,22 @@ export function imageDataToURL(imageData: ImageData): string {
   return canvas.toDataURL();
 }
 
-/** Convenience: run the full pipeline and return data URLs. */
-export function buildMaps(cfg: BuildMapsConfig): BuildMapsResult {
+/** @internal Displacement and specular maps as raw pixels. */
+export function buildMapImages(cfg: BuildMapsConfig) {
   const { width, height, radius, bezelWidth, glassThickness, refractiveIndex } = cfg;
   const profile = cfg.profile ?? 'convexSquircle';
   const map1D = compute1D(glassThickness, bezelWidth, profile, refractiveIndex);
   const md = maxDisp(map1D);
 
   return {
-    dispUrl: imageDataToURL(compute2D(width, height, radius, bezelWidth, md || 1, map1D)),
-    specUrl: imageDataToURL(computeSpecular(width, height, radius, bezelWidth)),
+    disp: compute2D(width, height, radius, bezelWidth, md || 1, map1D),
+    spec: computeSpecular(width, height, radius, bezelWidth),
     maxDisplacement: md,
   };
+}
+
+/** Convenience: run the full pipeline and return data URLs. */
+export function buildMaps(cfg: BuildMapsConfig): BuildMapsResult {
+  const { disp, spec, maxDisplacement } = buildMapImages(cfg);
+  return { dispUrl: imageDataToURL(disp), specUrl: imageDataToURL(spec), maxDisplacement };
 }

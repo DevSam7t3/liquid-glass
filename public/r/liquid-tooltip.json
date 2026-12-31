@@ -1,0 +1,16 @@
+{
+  "$schema": "https://ui.shadcn.com/schema/registry-item.json",
+  "name": "liquid-tooltip",
+  "title": "Tooltip",
+  "description": "Hint on hover and focus.",
+  "dependencies": ["@avenra/liquid-glass@^2.0.0"],
+  "files": [
+    {
+      "path": "registry/components/tooltip/index.tsx",
+      "content": "'use client';\n\nimport * as React from 'react';\nimport { LiquidTooltip as Base, type LiquidTooltipProps } from '@avenra/liquid-glass/react';\nimport '@avenra/liquid-glass/styles';\n\nexport type { LiquidTooltipProps };\n\n/** Hint on hover and focus. Set your project's defaults before {...props}. */\nexport const LiquidTooltip = React.forwardRef<HTMLElement, LiquidTooltipProps>((props, ref) => (\n  <Base ref={ref} {...props} />\n));\n\nLiquidTooltip.displayName = 'LiquidTooltip';\n",
+      "type": "registry:ui",
+      "target": "@components/ui/liquid-tooltip.tsx"
+    }
+  ],
+  "type": "registry:ui"
+}

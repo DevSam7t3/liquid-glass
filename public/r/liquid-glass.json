@@ -1,0 +1,16 @@
+{
+  "$schema": "https://ui.shadcn.com/schema/registry-item.json",
+  "name": "liquid-glass",
+  "title": "Glass",
+  "description": "Glass surface for any content.",
+  "dependencies": ["@avenra/liquid-glass@^2.0.0"],
+  "files": [
+    {
+      "path": "registry/components/glass/index.tsx",
+      "content": "'use client';\n\nimport * as React from 'react';\nimport { LiquidGlass as Base, type LiquidGlassProps } from '@avenra/liquid-glass/react';\nimport '@avenra/liquid-glass/styles';\n\nexport type { LiquidGlassProps };\n\n/** Glass surface for any content. Set your project's defaults before {...props}. */\nexport const LiquidGlass = React.forwardRef<HTMLElement, LiquidGlassProps>((props, ref) => (\n  <Base ref={ref} {...props} />\n));\n\nLiquidGlass.displayName = 'LiquidGlass';\n",
+      "type": "registry:ui",
+      "target": "@components/ui/liquid-glass.tsx"
+    }
+  ],
+  "type": "registry:ui"
+}

@@ -70,6 +70,8 @@
 }
 
 .lg-button:focus-visible,
+.lg-tab:focus-visible,
+.lg-navbar :is(a, button):focus-visible,
 .lg-switch:focus-visible .lg-switch-track,
 .lg-slider:focus-visible .lg-slider-track,
 .lg-dial:focus-visible .lg-dial-knob,
@@ -108,6 +110,7 @@
 .lg-disabled
   :is(
     .lg-button-text,
+    .lg-tab,
     .lg-switch-track,
     .lg-slider-track,
     .lg-slider-thumb,
@@ -161,23 +164,19 @@
     var(--lg-shadow-lo);
 }
 
-.lg-clone {
+/* WebGL output, with the tint and inner shadows repeated on top of it. */
+.lg-canvas,
+.lg-surface {
   position: absolute;
   inset: 0;
-  overflow: hidden;
+  width: 100%;
+  height: 100%;
   border-radius: inherit;
-  z-index: 1;
-  contain: strict;
-  will-change: filter, transform;
 }
 
-.lg-clone-world {
-  position: absolute;
-  top: 0;
-  left: 0;
-  pointer-events: none;
-  will-change: transform;
-  transform-origin: top left;
+.lg-surface {
+  background: inherit;
+  box-shadow: inherit;
 }
 
 /* ── Button ─────────────────────────────────────────────────── */
@@ -886,4 +885,84 @@
   pointer-events: none;
   z-index: 2;
   transition: none;
+}
+
+/* ── Card ───────────────────────────────────────────────────── */
+
+.lg-card {
+  position: relative;
+  padding: 24px;
+  border-radius: 24px;
+  color: rgb(var(--lg-fg));
+}
+
+/* ── Dialog ─────────────────────────────────────────────────── */
+
+.lg-dialog {
+  width: min(440px, calc(100vw - 32px));
+  max-height: calc(100vh - 32px);
+  padding: 28px;
+  border: none;
+  border-radius: 28px;
+  background: var(--lg-popup);
+  color: rgb(var(--lg-fg));
+  overflow: auto;
+}
+
+.lg-dialog::backdrop {
+  background: rgba(0, 0, 0, 0.35);
+}
+
+/* ── Tabs and navbar ────────────────────────────────────────── */
+
+.lg-tabs,
+.lg-navbar {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 6px;
+  border-radius: 999px;
+  background: rgb(var(--lg-fg) / 0.06);
+}
+
+.lg-navbar {
+  display: flex;
+}
+
+.lg-navbar-sticky {
+  position: sticky;
+  top: 12px;
+  z-index: 50;
+}
+
+.lg-tab,
+.lg-navbar :is(a, button) {
+  position: relative;
+  padding: 10px 18px;
+  border: none;
+  border-radius: 999px;
+  background: none;
+  color: rgb(var(--lg-fg) / 0.75);
+  font: inherit;
+  font-weight: 600;
+  text-decoration: none;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: color 0.15s ease;
+}
+
+.lg-tab[aria-selected='true'],
+.lg-navbar :is(a, button):is(:hover, [aria-current]:not([aria-current='false'])) {
+  color: rgb(var(--lg-fg));
+}
+
+.lg-indicator {
+  position: absolute;
+  top: 0;
+  left: 0;
+  border-radius: 999px;
+  background: rgb(var(--lg-fg) / 0.14);
+  pointer-events: none;
+  transition: opacity 0.2s ease;
 }

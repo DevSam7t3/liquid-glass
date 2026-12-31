@@ -1,83 +1,14 @@
 'use client';
 
-import React, { useEffect, useRef, forwardRef, useImperativeHandle } from 'react';
-import {
-  createLiquidButton,
-  LiquidButtonEventMap,
-  LiquidButtonHandle,
-  LiquidButtonOptions,
-} from '@avenra/liquid-glass';
+import * as React from 'react';
+import { LiquidButton as Base, type LiquidButtonProps } from '@avenra/liquid-glass/react';
+import '@avenra/liquid-glass/styles';
 
-/**
- * Fully type-safe event handler mapping
- */
-type LiquidButtonEvents = {
-  [K in keyof LiquidButtonEventMap]?: (event: LiquidButtonEventMap[K]) => void;
-};
+export type { LiquidButtonProps };
 
-export interface LiquidButtonProps extends Omit<
-  React.ButtonHTMLAttributes<HTMLButtonElement>,
-  'onClick'
-> {
-  label: string;
-  options?: LiquidButtonOptions;
-  events?: LiquidButtonEvents;
-}
-
-export const LiquidButton = forwardRef<HTMLButtonElement, LiquidButtonProps>(
-  ({ label, options, events, ...props }, ref) => {
-    const buttonRef = useRef<HTMLButtonElement>(null);
-    const handleRef = useRef<LiquidButtonHandle | null>(null);
-
-    useImperativeHandle(ref, () => buttonRef.current as HTMLButtonElement);
-
-    /**
-     * Initialize + cleanup lifecycle
-     */
-    useEffect(() => {
-      if (!buttonRef.current) return;
-
-      handleRef.current = createLiquidButton(buttonRef.current, {
-        label,
-        ...options,
-      });
-
-      return () => {
-        handleRef.current?.destroy();
-        handleRef.current = null;
-      };
-    }, []);
-
-    /**
-     * Sync label updates
-     */
-    useEffect(() => {
-      handleRef.current?.setLabel(label);
-    }, [label]);
-
-    /**
-     * Strictly typed event binding (no unsafe iteration tricks)
-     */
-    useEffect(() => {
-      if (!handleRef.current || !events) return;
-      (Object.keys(events) as (keyof LiquidButtonEventMap)[]).forEach((event) => {
-        const handler = events[event];
-
-        if (handler) {
-          handleRef.current?.on(event, handler as (e: LiquidButtonEventMap[typeof event]) => void);
-        }
-      });
-
-      return () => {
-        if (!handleRef.current || !events) return;
-        (Object.keys(events) as (keyof LiquidButtonEventMap)[]).forEach((event) => {
-          handleRef.current?.off?.(event);
-        });
-      };
-    }, [events]);
-
-    return <button ref={buttonRef} {...props} />;
-  },
-);
+/** Button with press and hover springs. Set your project's defaults before {...props}. */
+export const LiquidButton = React.forwardRef<HTMLButtonElement, LiquidButtonProps>((props, ref) => (
+  <Base ref={ref} {...props} />
+));
 
 LiquidButton.displayName = 'LiquidButton';

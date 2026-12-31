@@ -1,0 +1,16 @@
+{
+  "$schema": "https://ui.shadcn.com/schema/registry-item.json",
+  "name": "liquid-cursor",
+  "title": "Cursor",
+  "description": "Glass orb that replaces the mouse cursor.",
+  "dependencies": ["@avenra/liquid-glass@^2.0.0"],
+  "files": [
+    {
+      "path": "registry/components/cursor/index.tsx",
+      "content": "'use client';\n\nimport * as React from 'react';\nimport { LiquidCursor as Base, type LiquidCursorProps } from '@avenra/liquid-glass/react';\nimport '@avenra/liquid-glass/styles';\n\nexport type { LiquidCursorProps };\n\n/** Glass orb that replaces the mouse cursor. Set your project's defaults before {...props}. */\nexport const LiquidCursor = React.forwardRef<HTMLElement, LiquidCursorProps>((props, ref) => (\n  <Base ref={ref} {...props} />\n));\n\nLiquidCursor.displayName = 'LiquidCursor';\n",
+      "type": "registry:ui",
+      "target": "@components/ui/liquid-cursor.tsx"
+    }
+  ],
+  "type": "registry:ui"
+}
