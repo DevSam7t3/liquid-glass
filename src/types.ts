@@ -85,17 +85,41 @@ export interface GlassOptions {
 
 export type LiquidGlassOptions = GlassOptions;
 
-export interface LiquidButtonOptions extends GlassOptions {
+/** Options shared by every interactive component. */
+export interface ControlOptions extends GlassOptions {
+  /** Start disabled. Change it later with `handle.disabled`. */
+  disabled?: boolean;
+  /** Accessible name. Falls back to `aria-label` / `aria-labelledby` on the host element. */
+  ariaLabel?: string;
+}
+
+/** Options shared by the components that carry a form value. */
+export interface FieldOptions extends ControlOptions {
+  /** Submit the value under this name with the surrounding form. */
+  name?: string;
+  /** Block form submission until there is a value. */
+  required?: boolean;
+}
+
+/** Options shared by the components that wrap a native field. */
+export interface NativeFieldOptions extends FieldOptions {
+  /** `id` of the inner native field, for use with `<label for>`. */
+  id?: string;
+}
+
+export interface LiquidButtonOptions extends ControlOptions {
   /** Text to display inside the button. */
   label?: string;
 }
 
-export interface LiquidSwitchOptions extends GlassOptions {
+export interface LiquidSwitchOptions extends FieldOptions {
   /** Initial checked state. Default: `false`. */
   checked?: boolean;
+  /** Form value submitted while checked. Default: `'on'`. */
+  value?: string;
 }
 
-export interface LiquidSliderOptions extends GlassOptions {
+export interface LiquidSliderOptions extends Omit<FieldOptions, 'required'> {
   min?: number;
   max?: number;
   value?: number;
@@ -177,6 +201,8 @@ export interface LiquidButtonHandle {
     fn: (payload: LiquidButtonEventMap[K]) => void,
   ): this;
   setLabel(text: string): this;
+  /** Whether the component ignores user input. */
+  disabled: boolean;
   destroy(): void;
 }
 
@@ -197,6 +223,8 @@ export interface LiquidSwitchHandle {
   ): this;
   checked: boolean;
   toggle(): this;
+  /** Whether the component ignores user input. */
+  disabled: boolean;
   destroy(): void;
 }
 
@@ -216,6 +244,8 @@ export interface LiquidSliderHandle {
     fn: (payload: LiquidSliderEventMap[K]) => void,
   ): this;
   value: number;
+  /** Whether the component ignores user input. */
+  disabled: boolean;
   destroy(): void;
 }
 
@@ -257,10 +287,12 @@ export interface LiquidInputEventMap {
   destroy: undefined;
 }
 
-export interface LiquidInputOptions extends GlassOptions {
+export interface LiquidInputOptions extends NativeFieldOptions {
   placeholder?: string;
   value?: string;
   type?: string;
+  /** Native `autocomplete` value, e.g. `'email'`. */
+  autocomplete?: string;
 }
 
 /** Returned by `createLiquidInput()`. */
@@ -281,6 +313,8 @@ export interface LiquidInputHandle {
   value: string;
   focus(): this;
   blur(): this;
+  /** Whether the component ignores user input. */
+  disabled: boolean;
   destroy(): void;
 }
 
@@ -294,7 +328,7 @@ export interface LiquidTextareaEventMap {
   destroy: undefined;
 }
 
-export interface LiquidTextareaOptions extends GlassOptions {
+export interface LiquidTextareaOptions extends NativeFieldOptions {
   placeholder?: string;
   value?: string;
   /** Initial visible row count. Default: 4. */
@@ -319,6 +353,8 @@ export interface LiquidTextareaHandle {
   value: string;
   focus(): this;
   blur(): this;
+  /** Whether the component ignores user input. */
+  disabled: boolean;
   destroy(): void;
 }
 
@@ -336,7 +372,7 @@ export interface LiquidSelectEventMap {
   destroy: undefined;
 }
 
-export interface LiquidSelectOptions extends GlassOptions {
+export interface LiquidSelectOptions extends NativeFieldOptions {
   /** Option list. */
   options?: LiquidSelectOption[];
   /** Initially selected value. */
@@ -362,6 +398,8 @@ export interface LiquidSelectHandle {
   ): this;
   value: string;
   setOptions(opts: LiquidSelectOption[]): this;
+  /** Whether the component ignores user input. */
+  disabled: boolean;
   destroy(): void;
 }
 
@@ -372,9 +410,11 @@ export interface LiquidCheckboxEventMap {
   destroy: undefined;
 }
 
-export interface LiquidCheckboxOptions extends GlassOptions {
+export interface LiquidCheckboxOptions extends FieldOptions {
   /** Initial checked state. Default: `false`. */
   checked?: boolean;
+  /** Form value submitted while checked. Default: `'on'`. */
+  value?: string;
   /** Optional text label rendered beside the box. */
   label?: string;
 }
@@ -396,6 +436,8 @@ export interface LiquidCheckboxHandle {
   ): this;
   checked: boolean;
   toggle(): this;
+  /** Whether the component ignores user input. */
+  disabled: boolean;
   destroy(): void;
 }
 
@@ -406,7 +448,7 @@ export interface LiquidDialEventMap {
   destroy: undefined;
 }
 
-export interface LiquidDialOptions extends GlassOptions {
+export interface LiquidDialOptions extends Omit<FieldOptions, 'required'> {
   /** Initial rotation angle in degrees. Default: 0. */
   value?: number;
 }
@@ -428,6 +470,8 @@ export interface LiquidDialHandle {
   ): this;
   /** Current angle in degrees. */
   angle: number;
+  /** Whether the component ignores user input. */
+  disabled: boolean;
   destroy(): void;
 }
 
@@ -478,6 +522,8 @@ export interface LiquidProgressEventMap {
 export interface LiquidProgressOptions extends GlassOptions {
   /** Initial progress 0–100. Default: 0. */
   value?: number;
+  /** Accessible name. */
+  ariaLabel?: string;
 }
 
 /** Returned by `createLiquidProgress()`. */
@@ -512,7 +558,7 @@ export interface LiquidRadioEventMap {
   destroy: undefined;
 }
 
-export interface LiquidRadioOptions extends GlassOptions {
+export interface LiquidRadioOptions extends FieldOptions {
   options?: LiquidRadioOption[];
   value?: string;
 }
@@ -534,6 +580,8 @@ export interface LiquidRadioHandle {
   ): this;
   value: string;
   setOptions(opts: LiquidRadioOption[]): this;
+  /** Whether the component ignores user input. */
+  disabled: boolean;
   destroy(): void;
 }
 
@@ -544,7 +592,7 @@ export interface LiquidFileUploadEventMap {
   destroy: undefined;
 }
 
-export interface LiquidFileUploadOptions extends GlassOptions {
+export interface LiquidFileUploadOptions extends NativeFieldOptions {
   accept?: string;
   multiple?: boolean;
   placeholder?: string;
@@ -567,6 +615,8 @@ export interface LiquidFileUploadHandle {
   ): this;
   readonly files: FileList | null;
   clear(): this;
+  /** Whether the component ignores user input. */
+  disabled: boolean;
   destroy(): void;
 }
 
@@ -579,7 +629,7 @@ export interface LiquidDatePickerEventMap {
   destroy: undefined;
 }
 
-export interface LiquidDatePickerOptions extends GlassOptions {
+export interface LiquidDatePickerOptions extends FieldOptions {
   /** Initial selected date as an ISO string `YYYY-MM-DD`. */
   value?: string;
   placeholder?: string;
@@ -610,6 +660,8 @@ export interface LiquidDatePickerHandle {
   date: Date | null;
   open(): this;
   close(): this;
+  /** Whether the component ignores user input. */
+  disabled: boolean;
   destroy(): void;
 }
 

@@ -108,6 +108,28 @@ test('package entry points load by name in Node', () => {
     });
   run('module', "import { Spring } from '@avenra/liquid-glass'; new Spring(1);");
   run('commonjs', "new (require('@avenra/liquid-glass').Spring)(1);");
+  run('module', "import { LiquidSlider } from '@avenra/liquid-glass/react'; LiquidSlider.x;");
+  run('commonjs', "require('@avenra/liquid-glass/react').LiquidSlider.x;");
+});
+
+test('React entry renders on the server and shares the core bundle', () => {
+  const { createElement } = require('react');
+  const { renderToString } = require('react-dom/server');
+  const components = require('../dist/react.cjs.js');
+  const props = {
+    LiquidTooltip: { text: 'tip', children: createElement('button', null, 'x') },
+    LiquidProgress: { value: 10 },
+  };
+  const names = Object.keys(components);
+  assert.strictEqual(names.length, 15);
+  for (const n of names) {
+    const html = renderToString(createElement(components[n], props[n]));
+    assert.ok(/^<(div|span|button)/.test(html), `${n}: ${html}`);
+  }
+  const fs = require('fs');
+  const file = fs.readFileSync(require.resolve('../dist/react.mjs'), 'utf8');
+  assert.ok(file.startsWith("'use client'"));
+  assert.ok(file.includes("from './liquid-glass.mjs'"));
 });
 
 console.log(`\n${passed} test(s) passed`);

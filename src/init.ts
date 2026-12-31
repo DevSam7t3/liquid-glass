@@ -60,12 +60,18 @@ function parseDataset(ds: DOMStringMap, numericRange: boolean): Record<string, u
   str('profile');
   str('filterMode');
   str('accept');
+  str('name');
+  str('id');
+  str('ariaLabel');
+  str('autocomplete');
   const range = numericRange ? num : str;
   range('min');
   range('max');
   range('value');
   bool('checked');
   bool('multiple');
+  bool('disabled');
+  bool('required');
   num('step');
   num('rows');
   num('size');

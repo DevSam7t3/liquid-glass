@@ -1,28 +1,148 @@
 /* ============================================================
    @avenra/liquid-glass — base styles
-   ============================================================
 
-   CSS custom properties — override these to theme every
-   glass element without touching JS:
-
-     :root {
-       --lg-tint:       rgba(255, 255, 255, 0.05);
-       --lg-border:     rgba(255, 255, 255, 0.20);
-       --lg-shadow-out: 0 10px 30px rgba(0, 0, 0, 0.30);
-       --lg-shadow-hi:  inset 0  2px 5px rgba(255,255,255,.25);
-       --lg-shadow-lo:  inset 0 -2px 5px rgba(0,0,0,.15);
-       --lg-accent:     #3b82f6;
-     }
+   Override the custom properties below to theme every glass
+   element without touching JS. Set data-lg-theme="light" (or
+   "auto" to follow the system) on <html> or any container when
+   the glass sits on a light background.
    ============================================================ */
 
 :root {
-  --lg-tint: rgba(255, 255, 255, 0.05);
-  --lg-border: rgba(255, 255, 255, 0.2);
-  --lg-shadow-out: 0 10px 30px rgba(0, 0, 0, 0.3);
-  --lg-shadow-hi: inset 0 2px 5px rgba(255, 255, 255, 0.25);
-  --lg-shadow-lo: inset 0 -2px 5px rgba(0, 0, 0, 0.15);
+  /* Glass surface. Off by default: the refraction supplies the look. */
+  --lg-tint: transparent;
+  --lg-border: transparent;
+  --lg-shadow-out: 0 0 transparent;
+  --lg-shadow-hi: 0 0 transparent;
+  --lg-shadow-lo: 0 0 transparent;
+
+  /* Text, icons and tracks, as space-separated RGB channels. */
+  --lg-fg: 255 255 255;
+  --lg-popup: rgba(10, 10, 15, 0.72);
+  --lg-well: rgba(0, 0, 0, 0.3);
+
   --lg-accent: #3b82f6;
   --lg-accent-2: #60a5fa;
+  --lg-focus: #60a5fa;
+}
+
+/* Back to the defaults inside a light container. */
+[data-lg-theme='dark'] {
+  --lg-fg: 255 255 255;
+  --lg-border: transparent;
+  --lg-popup: rgba(10, 10, 15, 0.72);
+  --lg-well: rgba(0, 0, 0, 0.3);
+  --lg-accent-2: #60a5fa;
+  --lg-focus: #60a5fa;
+  --lg-text-shadow: initial;
+}
+
+[data-lg-theme='light'] {
+  --lg-fg: 15 23 42;
+  --lg-border: rgba(15, 23, 42, 0.16); /* white rims vanish on light pages */
+  --lg-popup: rgba(255, 255, 255, 0.82);
+  --lg-well: rgba(15, 23, 42, 0.12);
+  --lg-accent-2: #2563eb;
+  --lg-focus: #1d4ed8;
+  --lg-text-shadow: none;
+}
+
+@media (prefers-color-scheme: light) {
+  [data-lg-theme='auto'] {
+    --lg-fg: 15 23 42;
+    --lg-border: rgba(15, 23, 42, 0.16);
+    --lg-popup: rgba(255, 255, 255, 0.82);
+    --lg-well: rgba(15, 23, 42, 0.12);
+    --lg-accent-2: #2563eb;
+    --lg-focus: #1d4ed8;
+    --lg-text-shadow: none;
+  }
+}
+
+/* ── Keyboard focus ─────────────────────────────────────────── */
+
+.lg-switch:focus,
+.lg-slider:focus,
+.lg-dial:focus,
+.lg-radio-item:focus,
+.lg-checkbox:focus,
+.lg-datepicker-display:focus {
+  outline: none;
+}
+
+.lg-button:focus-visible,
+.lg-switch:focus-visible .lg-switch-track,
+.lg-slider:focus-visible .lg-slider-track,
+.lg-dial:focus-visible .lg-dial-knob,
+.lg-checkbox:focus-visible .lg-checkbox-box,
+.lg-radio-item:focus-visible .lg-radio-circle,
+.lg-datepicker-display:focus-visible,
+.lg-datepicker-popup button:focus-visible {
+  outline: 2px solid var(--lg-focus);
+  outline-offset: 2px;
+}
+
+.lg-datepicker-display {
+  border-radius: 16px;
+}
+
+/* Separate rule: browsers without :has() would drop the whole list above. */
+.lg-input-field:focus-visible,
+.lg-textarea-field:focus-visible {
+  outline: 2px solid var(--lg-focus);
+  outline-offset: 2px;
+}
+
+.lg-select-wrapper:has(:focus-visible),
+.lg-file-upload:has(:focus-visible) {
+  outline: 2px solid var(--lg-focus);
+  outline-offset: 2px;
+}
+
+/* ── Disabled ───────────────────────────────────────────────── */
+
+.lg-disabled {
+  pointer-events: none;
+}
+
+/* Dims the parts, not the host: opacity on the host would switch the refraction off. */
+.lg-disabled
+  :is(
+    .lg-button-text,
+    .lg-switch-track,
+    .lg-slider-track,
+    .lg-slider-thumb,
+    .lg-input-field,
+    .lg-textarea-field,
+    .lg-select-display,
+    .lg-checkbox-check,
+    .lg-checkbox-label-text,
+    .lg-radio-dot,
+    .lg-radio-label-text,
+    .lg-file-upload-content,
+    .lg-datepicker-display,
+    .lg-dial-rotor
+  ) {
+  opacity: 0.45;
+}
+
+/* Native input behind custom controls, for form submission and validation. */
+.lg-form-proxy {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  opacity: 0;
+  pointer-events: none;
+  z-index: -1;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [class^='lg-'],
+  [class*=' lg-'] {
+    transition: none !important;
+  }
 }
 
 /* ── Injected glass layers ──────────────────────────────────── */
@@ -33,9 +153,12 @@
   border-radius: inherit;
   pointer-events: none;
   z-index: -1; /* behind the element's own content, so text stays sharp */
-  /* background: var(--lg-tint);
-  border: 1px solid var(--lg-border);
-  box-shadow: var(--lg-shadow-out), var(--lg-shadow-hi), var(--lg-shadow-lo); */
+  background: var(--lg-tint);
+  box-shadow:
+    inset 0 0 0 1px var(--lg-border),
+    var(--lg-shadow-out),
+    var(--lg-shadow-hi),
+    var(--lg-shadow-lo);
 }
 
 .lg-clone {
@@ -80,21 +203,25 @@
   position: relative;
   z-index: 5;
   font-weight: 700;
-  color: #fff;
+  color: rgb(var(--lg-fg));
   letter-spacing: 0.05em;
   font-size: 1rem;
-  text-shadow: 0 2px 10px rgba(0, 0, 0, 0.5);
+  text-shadow: var(--lg-text-shadow, 0 2px 10px rgba(0, 0, 0, 0.5));
   pointer-events: none;
 }
 
 /* ── Switch ─────────────────────────────────────────────────── */
+
+.lg-switch {
+  position: relative;
+}
 
 .lg-switch-track {
   position: relative;
   display: inline-block;
   width: 160px;
   height: 67px;
-  background: rgba(255, 255, 255, 0.05);
+  background: rgb(var(--lg-fg) / 0.05);
   border: 1px solid rgba(255, 255, 255, 0.05);
   border-radius: 100px;
   cursor: pointer;
@@ -134,7 +261,7 @@
   height: 18px;
   left: 0;
   top: 21px;
-  background: rgba(255, 255, 255, 0.05);
+  background: rgb(var(--lg-fg) / 0.05);
   border-radius: 100px;
   cursor: pointer;
   touch-action: none;
@@ -191,6 +318,7 @@
 /* ── Input ──────────────────────────────────────────────────── */
 
 .lg-input-wrapper {
+  border-radius: 30px;
   position: relative;
   width: 340px;
   height: 60px;
@@ -208,7 +336,7 @@
   font-family: inherit;
   font-size: 1rem;
   font-weight: 600;
-  color: #fff;
+  color: rgb(var(--lg-fg));
   outline: none;
   z-index: 5;
   letter-spacing: 0.03em;
@@ -216,12 +344,13 @@
 }
 
 .lg-input-field::placeholder {
-  color: rgba(255, 255, 255, 0.4);
+  color: rgb(var(--lg-fg) / 0.4);
 }
 
 /* ── Textarea ───────────────────────────────────────────────── */
 
 .lg-textarea-wrapper {
+  border-radius: 16px;
   position: relative;
   display: grid; /* grid trick: wrapper height follows content */
   width: 340px;
@@ -255,7 +384,7 @@
   font-family: inherit;
   font-size: 1rem;
   font-weight: 600;
-  color: #fff;
+  color: rgb(var(--lg-fg));
   outline: none;
   z-index: 5;
   letter-spacing: 0.03em;
@@ -267,12 +396,13 @@
 }
 
 .lg-textarea-field::placeholder {
-  color: rgba(255, 255, 255, 0.4);
+  color: rgb(var(--lg-fg) / 0.4);
 }
 
 /* ── Select ─────────────────────────────────────────────────── */
 
 .lg-select-wrapper {
+  border-radius: 30px;
   position: relative;
   width: 340px;
   height: 60px;
@@ -294,12 +424,12 @@
 .lg-select-label {
   font-size: 1rem;
   font-weight: 600;
-  color: #fff;
+  color: rgb(var(--lg-fg));
   letter-spacing: 0.03em;
 }
 
 .lg-select-label.lg-select-placeholder {
-  color: rgba(255, 255, 255, 0.4);
+  color: rgb(var(--lg-fg) / 0.4);
 }
 
 .lg-select-chevron {
@@ -308,7 +438,7 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  color: rgba(255, 255, 255, 0.7);
+  color: rgb(var(--lg-fg) / 0.7);
   will-change: transform;
   flex-shrink: 0;
 }
@@ -353,6 +483,7 @@
 }
 
 .lg-checkbox-check {
+  color: rgb(var(--lg-fg));
   position: absolute;
   inset: 0;
   display: flex;
@@ -372,9 +503,9 @@
 .lg-checkbox-label-text {
   font-size: 1rem;
   font-weight: 600;
-  color: #fff;
+  color: rgb(var(--lg-fg));
   letter-spacing: 0.03em;
-  text-shadow: 0 2px 8px rgba(0, 0, 0, 0.4);
+  text-shadow: var(--lg-text-shadow, 0 2px 8px rgba(0, 0, 0, 0.4));
 }
 
 /* ── Radio ──────────────────────────────────────────────────── */
@@ -419,18 +550,18 @@
   width: 10px;
   height: 10px;
   border-radius: 50%;
-  background: #fff;
+  background: rgb(var(--lg-fg));
   box-shadow:
-    0 0 6px rgba(255, 255, 255, 0.9),
-    0 0 12px rgba(255, 255, 255, 0.4);
+    0 0 6px rgb(var(--lg-fg) / 0.9),
+    0 0 12px rgb(var(--lg-fg) / 0.4);
 }
 
 .lg-radio-label-text {
   font-size: 1rem;
   font-weight: 600;
-  color: #fff;
+  color: rgb(var(--lg-fg));
   letter-spacing: 0.03em;
-  text-shadow: 0 2px 8px rgba(0, 0, 0, 0.4);
+  text-shadow: var(--lg-text-shadow, 0 2px 8px rgba(0, 0, 0, 0.4));
 }
 
 /* ── File Upload ─────────────────────────────────────────────── */
@@ -459,33 +590,33 @@
 }
 
 .lg-file-upload-icon {
-  color: rgba(255, 255, 255, 0.55);
+  color: rgb(var(--lg-fg) / 0.55);
   transition: color 0.2s ease;
   line-height: 0;
 }
 
 .lg-file-upload-drag .lg-file-upload-icon {
-  color: rgba(255, 255, 255, 0.9);
+  color: rgb(var(--lg-fg) / 0.9);
 }
 
 .lg-file-upload-text {
   font-size: 0.85rem;
   font-weight: 600;
-  color: rgba(255, 255, 255, 0.45);
+  color: rgb(var(--lg-fg) / 0.45);
   letter-spacing: 0.02em;
   transition: color 0.2s ease;
 }
 
 .lg-file-upload-drag .lg-file-upload-text {
-  color: rgba(255, 255, 255, 0.8);
+  color: rgb(var(--lg-fg) / 0.8);
 }
 
 .lg-file-upload-filename {
   font-size: 0.82rem;
   font-weight: 700;
-  color: #fff;
+  color: rgb(var(--lg-fg));
   word-break: break-all;
-  text-shadow: 0 1px 6px rgba(0, 0, 0, 0.5);
+  text-shadow: var(--lg-text-shadow, 0 1px 6px rgba(0, 0, 0, 0.5));
 }
 
 .lg-file-upload-input {
@@ -500,6 +631,7 @@
 /* ── Date Picker ─────────────────────────────────────────────── */
 
 .lg-datepicker-wrapper {
+  border-radius: 16px;
   position: relative;
   width: min(340px, 100%);
   height: 60px;
@@ -522,16 +654,16 @@
 .lg-datepicker-value {
   font-size: 1rem;
   font-weight: 600;
-  color: #fff;
+  color: rgb(var(--lg-fg));
   letter-spacing: 0.03em;
 }
 
 .lg-datepicker-placeholder {
-  color: rgba(255, 255, 255, 0.4);
+  color: rgb(var(--lg-fg) / 0.4);
 }
 
 .lg-datepicker-icon {
-  color: rgba(255, 255, 255, 0.6);
+  color: rgb(var(--lg-fg) / 0.6);
   display: flex;
   align-items: center;
   flex-shrink: 0;
@@ -542,10 +674,10 @@
   top: calc(100% + 10px);
   left: 0;
   width: 304px;
-  background: rgba(10, 10, 15, 0.72);
+  background: var(--lg-popup);
   backdrop-filter: blur(24px) saturate(1.4);
   -webkit-backdrop-filter: blur(24px) saturate(1.4);
-  border: 1px solid rgba(255, 255, 255, 0.13);
+  border: 1px solid rgb(var(--lg-fg) / 0.13);
   border-radius: 16px;
   padding: 16px;
   z-index: 100;
@@ -566,7 +698,7 @@
 .lg-datepicker-nav {
   background: none;
   border: none;
-  color: rgba(255, 255, 255, 0.6);
+  color: rgb(var(--lg-fg) / 0.6);
   cursor: pointer;
   padding: 6px;
   border-radius: 8px;
@@ -577,14 +709,14 @@
 }
 
 .lg-datepicker-nav:hover {
-  background: rgba(255, 255, 255, 0.1);
-  color: #fff;
+  background: rgb(var(--lg-fg) / 0.1);
+  color: rgb(var(--lg-fg));
 }
 
 .lg-datepicker-month-btn {
   background: none;
   border: none;
-  color: #fff;
+  color: rgb(var(--lg-fg));
   font-family: inherit;
   font-size: 0.95rem;
   font-weight: 700;
@@ -602,7 +734,7 @@
   text-align: center;
   font-size: 0.72rem;
   font-weight: 700;
-  color: rgba(255, 255, 255, 0.35);
+  color: rgb(var(--lg-fg) / 0.35);
   padding: 4px 0;
   letter-spacing: 0.05em;
 }
@@ -616,7 +748,7 @@
 .lg-datepicker-day {
   background: none;
   border: none;
-  color: #fff;
+  color: rgb(var(--lg-fg));
   font-family: inherit;
   font-size: 0.82rem;
   font-weight: 600;
@@ -629,7 +761,7 @@
 }
 
 .lg-datepicker-day:hover:not(:disabled) {
-  background: rgba(255, 255, 255, 0.12);
+  background: rgb(var(--lg-fg) / 0.12);
 }
 
 .lg-datepicker-day-today {
@@ -639,16 +771,16 @@
 
 .lg-datepicker-day-selected {
   background: rgba(59, 130, 246, 0.45) !important;
-  color: #fff;
+  color: rgb(var(--lg-fg));
   font-weight: 700;
 }
 
 .lg-datepicker-day-other {
-  color: rgba(255, 255, 255, 0.18);
+  color: rgb(var(--lg-fg) / 0.18);
 }
 
 .lg-datepicker-day-disabled {
-  color: rgba(255, 255, 255, 0.15);
+  color: rgb(var(--lg-fg) / 0.15);
   cursor: not-allowed;
 }
 
@@ -702,6 +834,7 @@
 /* ── Tooltip ────────────────────────────────────────────────── */
 
 .lg-tooltip {
+  border-radius: 23px;
   position: absolute;
   pointer-events: none;
   transform-origin: bottom center;
@@ -718,8 +851,8 @@
   justify-content: center;
   font-size: 0.9rem;
   font-weight: 700;
-  color: #fff;
-  text-shadow: 0 2px 5px rgba(0, 0, 0, 0.4);
+  color: rgb(var(--lg-fg));
+  text-shadow: var(--lg-text-shadow, 0 2px 5px rgba(0, 0, 0, 0.4));
   z-index: 5;
   pointer-events: none;
 }
@@ -730,7 +863,7 @@
   position: relative;
   height: 36px;
   border-radius: 18px;
-  background: rgba(0, 0, 0, 0.3);
+  background: var(--lg-well);
   box-shadow: inset 0 4px 10px rgba(0, 0, 0, 0.5);
   overflow: hidden;
   will-change: transform;

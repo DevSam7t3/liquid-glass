@@ -85,21 +85,105 @@ const handles = init(); // scans document and applies everything
 
 ---
 
+## React
+
+React components ship in the same package. React 17 or newer is an optional peer dependency.
+
+```tsx
+import { LiquidButton, LiquidSlider, LiquidSwitch } from '@avenra/liquid-glass/react';
+import '@avenra/liquid-glass/styles';
+
+export function Settings() {
+  const [volume, setVolume] = useState(50);
+  return (
+    <form>
+      <LiquidSwitch name="wifi" defaultChecked aria-label="Wi-Fi" />
+      <LiquidSlider value={volume} onValueChange={setVolume} aria-label="Volume" />
+      <LiquidButton type="submit">Save</LiquidButton>
+    </form>
+  );
+}
+```
+
+| Component                                       | Value props                      | Callbacks                            |
+| ----------------------------------------------- | -------------------------------- | ------------------------------------ |
+| `LiquidGlass`, `LiquidCursor`                   | —                                | `onResize` (glass only)              |
+| `LiquidButton`                                  | —                                | `onClick` and other DOM events       |
+| `LiquidSwitch`, `LiquidCheckbox`                | `checked` / `defaultChecked`     | `onCheckedChange`                    |
+| `LiquidSlider`                                  | `value` / `defaultValue`         | `onValueChange`, `onValueCommit`     |
+| `LiquidDial`, `LiquidRadio`                     | `value` / `defaultValue`         | `onValueChange`                      |
+| `LiquidInput`, `LiquidTextarea`, `LiquidSelect` | `value` / `defaultValue`         | `onValueChange`, `onFocus`, `onBlur` |
+| `LiquidDatePicker`                              | `value` / `defaultValue`         | `onValueChange`, `onOpenChange`      |
+| `LiquidFileUpload`                              | —                                | `onFilesChange`                      |
+| `LiquidProgress`                                | `value`                          | —                                    |
+| `LiquidTooltip`                                 | `text`, one child as the trigger | `onOpenChange`                       |
+
+Every component also takes the options from the API reference as props, a `ref` to its host element, and a `handleRef` for the imperative handle. Changing an option such as `max` or `bezelWidth` rebuilds the component and keeps its current value. The components work in StrictMode and are marked `'use client'` for Next.js.
+
+---
+
+## Forms
+
+Switch, checkbox, slider, dial, input, textarea, select, radio, file upload and date picker take part in normal HTML forms:
+
+```ts
+createLiquidSwitch('#wifi', { name: 'wifi', value: 'yes' });
+createLiquidRadio('#plan', { name: 'plan', required: true, options });
+const email = createLiquidInput('#email', { name: 'email', type: 'email', id: 'email-field' });
+email.disabled = true;
+```
+
+| Option     | Type      | Description                                                                             |
+| ---------- | --------- | --------------------------------------------------------------------------------------- |
+| `name`     | `string`  | Submit the value under this name                                                        |
+| `required` | `boolean` | Block submission until there is a value (not on slider and dial, which always have one) |
+| `disabled` | `boolean` | Ignore user input. Also a property on the handle, and available on buttons              |
+| `id`       | `string`  | `id` for the inner field of input, textarea, select and file upload, for `<label for>`  |
+
+Resetting the form puts every component back to its starting value.
+
+---
+
+## Accessibility
+
+Every control works with the keyboard and exposes its role and state. Name controls that have no visible label with the `ariaLabel` option, or with `aria-label` / `aria-labelledby` on the element.
+
+| Component        | Keys                                                                                 |
+| ---------------- | ------------------------------------------------------------------------------------ |
+| Switch, checkbox | Space, Enter                                                                         |
+| Slider           | Arrows, Page Up / Down, Home, End                                                    |
+| Dial             | Arrows (5°), Page Up / Down (45°), Home                                              |
+| Radio            | Arrows move and select                                                               |
+| Date picker      | Enter, Space or Down opens. Arrows, Page Up / Down, Home and End move. Escape closes |
+| Tooltip          | Shown on focus. Escape hides it                                                      |
+
+With `prefers-reduced-motion`, components jump to their end state instead of animating.
+
+---
+
 ## Theming — CSS custom properties
 
 Override these in your stylesheet to skin every glass element without touching JS:
 
 ```css
 :root {
-  --lg-tint: rgba(255, 255, 255, 0.05); /* glass body fill           */
-  --lg-border: rgba(255, 255, 255, 0.2); /* 1px edge border           */
-  --lg-shadow-out: 0 10px 30px rgba(0, 0, 0, 0.3); /* drop shadow               */
-  --lg-shadow-hi: inset 0 2px 5px rgba(255, 255, 255, 0.25); /* top highlight */
-  --lg-shadow-lo: inset 0 -2px 5px rgba(0, 0, 0, 0.15); /* bottom shade  */
-  --lg-accent: #3b82f6; /* slider fill / progress fill gradient start  */
-  --lg-accent-2: #60a5fa; /* gradient end                                */
+  /* Glass surface: off by default */
+  --lg-tint: rgba(255, 255, 255, 0.05); /* glass body fill */
+  --lg-border: rgba(255, 255, 255, 0.2); /* 1px edge */
+  --lg-shadow-out: 0 10px 30px rgba(0, 0, 0, 0.3); /* drop shadow (not on buttons) */
+  --lg-shadow-hi: inset 0 2px 5px rgba(255, 255, 255, 0.25); /* top highlight (not on buttons) */
+  --lg-shadow-lo: inset 0 -2px 5px rgba(0, 0, 0, 0.15); /* bottom shade (not on buttons) */
+
+  --lg-fg: 255 255 255; /* text, icons and tracks, as RGB channels */
+  --lg-popup: rgba(10, 10, 15, 0.72); /* calendar background */
+  --lg-well: rgba(0, 0, 0, 0.3); /* progress track */
+  --lg-accent: #3b82f6; /* slider and progress gradient start */
+  --lg-accent-2: #60a5fa; /* gradient end */
+  --lg-focus: #60a5fa; /* keyboard focus ring */
 }
 ```
+
+On a light background, set `data-lg-theme="light"` on `<html>` or any container. Use `"auto"` to follow the system setting, and `"dark"` to switch back inside a light container.
 
 ---
 
@@ -107,18 +191,18 @@ Override these in your stylesheet to skin every glass element without touching J
 
 ### Common options (all components inherit these)
 
-| Option | Type | Default | Description |
-| --- | --- | --- | --- |
-| `bezelWidth` | `number` | `20` | Refractive bezel rim width in px |
-| `glassThickness` | `number` | `80` | Virtual glass depth (larger = more lateral ray drift) |
-| `refractiveIndex` | `number` | `1.5` | Index of refraction n₂ (1.0 = no bend, 2.0 = strong) |
-| `profile` | `'convexSquircle' \\\| 'convexCircle' \\\| 'concave' \\\| fn` | `'convexSquircle'` | Bezel surface shape |
-| `blur` | `number` | `0.5` | Pre-displacement Gaussian blur stdDeviation |
-| `saturation` | `number` | `1.3` | Post-displacement colour saturation multiplier |
-| `specularSlope` | `number` | `0.8` | Specular highlight intensity 0–1 |
-| `filterMode` | `'screen' \\\| 'composite'` | `'screen'` | SVG filter blend pipeline |
-| `width` / `height` | `number` | auto | Override element dimensions for map generation |
-| `radius` | `number \\\| null` | auto | Corner radius override (null = read from CSS) |
+| Option             | Type                                                    | Default            | Description                                           |
+| ------------------ | ------------------------------------------------------- | ------------------ | ----------------------------------------------------- |
+| `bezelWidth`       | `number`                                                | `20`               | Refractive bezel rim width in px                      |
+| `glassThickness`   | `number`                                                | `80`               | Virtual glass depth (larger = more lateral ray drift) |
+| `refractiveIndex`  | `number`                                                | `1.5`              | Index of refraction n₂ (1.0 = no bend, 2.0 = strong)  |
+| `profile`          | `'convexSquircle' \| 'convexCircle' \| 'concave' \| fn` | `'convexSquircle'` | Bezel surface shape                                   |
+| `blur`             | `number`                                                | `0.5`              | Pre-displacement Gaussian blur stdDeviation           |
+| `saturation`       | `number`                                                | `1.3`              | Post-displacement colour saturation multiplier        |
+| `specularSlope`    | `number`                                                | `0.8`              | Specular highlight intensity 0–1                      |
+| `filterMode`       | `'screen' \| 'composite'`                               | `'screen'`         | SVG filter blend pipeline                             |
+| `width` / `height` | `number`                                                | auto               | Override element dimensions for map generation        |
+| `radius`           | `number \| null`                                        | auto               | Corner radius override (null = read from CSS)         |
 
 ### Common handle API (every factory returns this)
 
@@ -149,10 +233,10 @@ glass.refresh(); // rebuild maps (auto-called on resize)
 glass.destroy();
 ```
 
-| Event | Payload |
-| --- | --- |
-| `resize` | `{ width: number; height: number }` |
-| `destroy` | — |
+| Event     | Payload                             |
+| --------- | ----------------------------------- |
+| `resize`  | `{ width: number; height: number }` |
+| `destroy` | —                                   |
 
 ---
 
@@ -165,16 +249,16 @@ btn.setLabel('Saved ✓');
 btn.destroy();
 ```
 
-| Option | Type | Description |
-| --- | --- | --- |
+| Option  | Type     | Description |
+| ------- | -------- | ----------- |
 | `label` | `string` | Button text |
 
-| Event | Payload |
-| --- | --- |
-| `click` | `MouseEvent` |
+| Event                       | Payload      |
+| --------------------------- | ------------ |
+| `click`                     | `MouseEvent` |
 | `mouseenter` / `mouseleave` | `MouseEvent` |
-| `mousedown` / `mouseup` | `MouseEvent` |
-| `destroy` | — |
+| `mousedown` / `mouseup`     | `MouseEvent` |
+| `destroy`                   | —            |
 
 ---
 
@@ -188,14 +272,14 @@ sw.toggle();
 sw.destroy();
 ```
 
-| Option | Type | Default |
-| --- | --- | --- |
+| Option    | Type      | Default |
+| --------- | --------- | ------- |
 | `checked` | `boolean` | `false` |
 
-| Event | Payload |
-| --- | --- |
-| `change` | `{ checked: boolean; element: Element }` |
-| `destroy` | — |
+| Event     | Payload                                  |
+| --------- | ---------------------------------------- |
+| `change`  | `{ checked: boolean; element: Element }` |
+| `destroy` | —                                        |
 
 ---
 
@@ -206,20 +290,21 @@ const sl = createLiquidSlider('#slider', { min: 0, max: 100, value: 50, step: 5 
 sl.on('input', ({ value }) => updateUI(value)); // while dragging
 sl.on('change', ({ value }) => saveToServer(value)); // on release
 sl.value = 75; // programmatic setter
+sl.disabled = true;
 sl.destroy();
 ```
 
-| Option | Type | Default |
-| --- | --- | --- |
+| Option        | Type     | Default     |
+| ------------- | -------- | ----------- |
 | `min` / `max` | `number` | `0` / `100` |
-| `value` | `number` | `50` |
-| `step` | `number` | `1` |
+| `value`       | `number` | `50`        |
+| `step`        | `number` | `1`         |
 
-| Event | Payload |
-| --- | --- |
-| `input` | `{ value: number; element: Element }` |
-| `change` | `{ value: number; element: Element }` |
-| `destroy` | — |
+| Event     | Payload                               |
+| --------- | ------------------------------------- |
+| `input`   | `{ value: number; element: Element }` |
+| `change`  | `{ value: number; element: Element }` |
+| `destroy` | —                                     |
 
 ---
 
@@ -232,9 +317,9 @@ const cursor = createLiquidCursor('#stage', { size: 90 });
 cursor.destroy(); // restores the default cursor
 ```
 
-| Option | Type | Default |
-| --- | --- | --- |
-| `size` | `number` | `90` |
+| Option | Type     | Default |
+| ------ | -------- | ------- |
+| `size` | `number` | `90`    |
 
 ---
 
@@ -254,18 +339,18 @@ inp.focus();
 inp.destroy();
 ```
 
-| Option | Type | Default |
-| --- | --- | --- |
-| `placeholder` | `string` | `''` |
-| `value` | `string` | `''` |
-| `type` | `string` | `'text'` |
+| Option        | Type     | Default  |
+| ------------- | -------- | -------- |
+| `placeholder` | `string` | `''`     |
+| `value`       | `string` | `''`     |
+| `type`        | `string` | `'text'` |
 
-| Event | Payload |
-| --- | --- |
-| `focus` | `FocusEvent` |
-| `blur` | `FocusEvent` |
-| `input` | `{ value: string; element: Element }` |
-| `destroy` | — |
+| Event     | Payload                               |
+| --------- | ------------------------------------- |
+| `focus`   | `FocusEvent`                          |
+| `blur`    | `FocusEvent`                          |
+| `input`   | `{ value: string; element: Element }` |
+| `destroy` | —                                     |
 
 ---
 
@@ -280,14 +365,14 @@ dial.angle = 90; // programmatic setter (degrees)
 dial.destroy();
 ```
 
-| Option | Type | Default |
-| --- | --- | --- |
-| `value` | `number` (degrees) | `0` |
+| Option  | Type               | Default |
+| ------- | ------------------ | ------- |
+| `value` | `number` (degrees) | `0`     |
 
-| Event | Payload |
-| --- | --- |
-| `change` | `{ angle: number; element: Element }` |
-| `destroy` | — |
+| Event     | Payload                               |
+| --------- | ------------------------------------- |
+| `change`  | `{ angle: number; element: Element }` |
+| `destroy` | —                                     |
 
 ---
 
@@ -309,15 +394,15 @@ tip.setText('Updated text');
 tip.destroy();
 ```
 
-| Option | Type | Required |
-| --- | --- | --- |
-| `trigger` | `string \\\| Element` | ✓ |
-| `text` | `string` | — |
+| Option    | Type                | Required |
+| --------- | ------------------- | -------- |
+| `trigger` | `string \| Element` | ✓        |
+| `text`    | `string`            | —        |
 
-| Event | Payload |
-| --- | --- |
-| `show` / `hide` | — |
-| `destroy` | — |
+| Event           | Payload |
+| --------------- | ------- |
+| `show` / `hide` | —       |
+| `destroy`       | —       |
 
 ---
 
@@ -332,14 +417,14 @@ bar.value = 65; // triggers spring + squish
 bar.destroy();
 ```
 
-| Option | Type | Default |
-| --- | --- | --- |
-| `value` | `number` 0–100 | `0` |
+| Option  | Type           | Default |
+| ------- | -------------- | ------- |
+| `value` | `number` 0–100 | `0`     |
 
-| Event | Payload |
-| --- | --- |
-| `change` | `{ value: number; element: Element }` |
-| `destroy` | — |
+| Event     | Payload                               |
+| --------- | ------------------------------------- |
+| `change`  | `{ value: number; element: Element }` |
+| `destroy` | —                                     |
 
 ---
 
@@ -356,12 +441,12 @@ const handles = init({ root: '#myApp' }); // limit to subtree
 
 **Supported data attributes:**
 
-| Attribute | Options via `data-*` |
-| --- | --- |
-| `data-liquid-button` | `data-label` |
-| `data-liquid-switch` | `data-checked` |
-| `data-liquid-slider` | `data-min`, `data-max`, `data-value`, `data-step` |
-| `data-liquid-glass` | `data-bezel-width`, `data-refractive-index`, `data-profile`, etc. |
+| Attribute            | Options via `data-*`                                              |
+| -------------------- | ----------------------------------------------------------------- |
+| `data-liquid-button` | `data-label`                                                      |
+| `data-liquid-switch` | `data-checked`                                                    |
+| `data-liquid-slider` | `data-min`, `data-max`, `data-value`, `data-step`                 |
+| `data-liquid-glass`  | `data-bezel-width`, `data-refractive-index`, `data-profile`, etc. |
 
 Returns `AnyHandle[]` — one handle per matched element.
 
@@ -452,10 +537,10 @@ requestAnimationFrame(function loop() {
 
 ## Browser compatibility
 
-| Feature | Chrome | Edge | Firefox | Safari |
-| --- | --- | --- | --- | --- |
-| SVG displacement + specular refraction | ✓ | ✓ | — | — |
-| CSS blur/saturate fallback | ✓ | ✓ | ✓ | ✓ |
+| Feature                                | Chrome | Edge | Firefox | Safari |
+| -------------------------------------- | ------ | ---- | ------- | ------ |
+| SVG displacement + specular refraction | ✓      | ✓    | —       | —      |
+| CSS blur/saturate fallback             | ✓      | ✓    | ✓       | ✓      |
 
 ---
 
@@ -464,7 +549,8 @@ requestAnimationFrame(function loop() {
 ```bash
 npm install
 npm run build    # outputs dist/
-npm test         # build + run physics unit tests
+npm test         # build + Node tests
+npx playwright install --only-shell chromium && npm run test:browser
 ```
 
 ## License
