@@ -3,6 +3,7 @@
   "name": "liquid-slider",
   "title": "Slider",
   "description": "A liquid glass slider.",
+  "dependencies": ["@avenra/liquid-glass"],
   "files": [
     {
       "path": "registry/components/slider/index.tsx",

@@ -3,6 +3,7 @@
   "name": "liquid-button",
   "title": "Button",
   "description": "A liquid glass button.",
+  "dependencies": ["@avenra/liquid-glass"],
   "files": [
     {
       "path": "registry/components/button/index.tsx",

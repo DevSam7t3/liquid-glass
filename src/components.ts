@@ -75,6 +75,13 @@ function makeCleanupTracker() {
   return { add, runAll: () => teardowns.forEach((fn) => fn()) };
 }
 
+/** Number of decimal places in a number, including exponent notation (1e-7 → 7). */
+function decimalsOf(n: number): number {
+  const [mantissa, exponent] = String(n).toLowerCase().split('e');
+  const fraction = mantissa.split('.')[1]?.length ?? 0;
+  return Math.max(0, fraction - Number(exponent ?? 0));
+}
+
 // ─────────────────────────────────────────────────────────────────────────────
 // Liquid Button
 // ─────────────────────────────────────────────────────────────────────────────
@@ -115,6 +122,7 @@ export function createLiquidButton(
   if (!el.hasAttribute('type') && el.tagName === 'BUTTON') el.setAttribute('type', 'button');
 
   let labelSpan = el.querySelector<HTMLSpanElement>('.lg-button-text');
+  const ownsLabel = !labelSpan;
   if (!labelSpan) {
     labelSpan = document.createElement('span');
     labelSpan.className = 'lg-button-text';
@@ -173,7 +181,9 @@ export function createLiquidButton(
     if (af !== null) cancelAnimationFrame(af);
     glass.destroy();
     ev.runAll();
+    if (ownsLabel) labelSpan?.remove();
     el.classList.remove('lg-button');
+    (el as HTMLElement).style.transform = '';
   });
 
   ev.add(el, 'click', (e) => handle._emit('click', e as MouseEvent));
@@ -205,12 +215,14 @@ export function createLiquidButton(
       pressed = true;
       kick();
     },
-    { passive: false },
+    { passive: true },
   );
-  ev.add(el, 'touchend', () => {
+  const releaseTouch = () => {
     pressed = false;
     kick();
-  });
+  };
+  ev.add(el, 'touchend', releaseTouch);
+  ev.add(el, 'touchcancel', releaseTouch);
 
   af = requestAnimationFrame(loop);
   return handle;
@@ -356,6 +368,7 @@ export function createLiquidSwitch(
     if (af !== null) cancelAnimationFrame(af);
     glass.destroy();
     ev.runAll();
+    track.remove();
   });
 
   ev.add(thumb, 'mousedown', (e: Event) => {
@@ -503,8 +516,11 @@ export function createLiquidSlider(
     ...glassOpts,
   }) as InternalGlass;
 
+  // Rounding to the precision of step/min removes float noise (0.1 * 3 → 0.3, not 0.30000000000000004).
+  const precision = Math.min(100, Math.max(decimalsOf(step), decimalsOf(min)));
   function clampStep(v: number): number {
-    return Math.min(max, Math.max(min, Math.round((v - min) / step) * step + min));
+    const stepped = Number((Math.round((v - min) / step) * step + min).toFixed(precision));
+    return Math.min(max, Math.max(min, stepped));
   }
 
   let current = clampStep(initial);
@@ -570,6 +586,8 @@ export function createLiquidSlider(
       if (af !== null) cancelAnimationFrame(af);
       glass.destroy();
       ev.runAll();
+      track.remove();
+      thumb.remove();
       el.classList.remove('lg-slider');
     },
   );
@@ -580,15 +598,25 @@ export function createLiquidSlider(
     (thumb as HTMLElement).setPointerCapture((e as PointerEvent).pointerId);
     kick();
   });
+  ev.add(track, 'pointerdown', (e: Event) => {
+    const pe = e as PointerEvent;
+    if (pe.button !== 0) return;
+    pe.preventDefault();
+    dragging = true;
+    fromClientX(pe.clientX);
+    kick();
+  });
   ev.add(window, 'pointermove', (e: Event) => {
     if (dragging) fromClientX((e as PointerEvent).clientX);
   });
-  ev.add(window, 'pointerup', () => {
+  const endDrag = () => {
     if (!dragging) return;
     dragging = false;
     handle._emit('change', { value: current, element: el });
     kick();
-  });
+  };
+  ev.add(window, 'pointerup', endDrag);
+  ev.add(window, 'pointercancel', endDrag);
 
   layout();
   af = requestAnimationFrame(loop);
@@ -615,6 +643,10 @@ class LiquidCursorHandleImpl
     this._emit('destroy');
   }
 }
+
+/** Elements the cursor orb grows over. */
+const CURSOR_HOVER_SELECTOR =
+  'a[href],button,input,select,textarea,label,summary,[role="button"],[tabindex]:not([tabindex="-1"])';
 
 /**
  * Glass orb that follows the mouse inside a container.
@@ -683,8 +715,9 @@ export function createLiquidCursor(
   const ev = makeCleanupTracker();
   ev.add(cont, 'mousemove', (e: Event) => {
     const r = cont.getBoundingClientRect();
-    mx = (e as MouseEvent).clientX - r.left;
-    my = (e as MouseEvent).clientY - r.top;
+    // The orb is positioned from the padding box, so leave out the container's border.
+    mx = (e as MouseEvent).clientX - r.left - cont.clientLeft;
+    my = (e as MouseEvent).clientY - r.top - cont.clientTop;
     if (!inside) {
       inside = true;
       cursor.classList.add('lg-cursor-visible');
@@ -695,6 +728,8 @@ export function createLiquidCursor(
   });
   ev.add(cont, 'mouseleave', () => {
     inside = false;
+    hovering = false;
+    pressed = false;
     cursor.classList.remove('lg-cursor-visible');
   });
   ev.add(cont, 'mousedown', () => {
@@ -705,8 +740,10 @@ export function createLiquidCursor(
     pressed = false;
     kick();
   });
-  ev.add(cont, 'mouseenter', () => {
-    hovering = true;
+  ev.add(cont, 'mouseover', (e: Event) => {
+    const hit = (e.target as Element).closest(CURSOR_HOVER_SELECTOR);
+    // Ignore matches at or above the container, otherwise the orb would never shrink back.
+    hovering = !!hit && hit !== cont && cont.contains(hit);
     kick();
   });
 
@@ -789,7 +826,6 @@ export function createLiquidInput(
   let af: number | null = null;
 
   function loop() {
-    sp.sc.setTarget(1);
     sp.sx.setTarget(1);
     sp.sy.setTarget(1);
     const s = sp.sc.update(DT),
@@ -810,6 +846,7 @@ export function createLiquidInput(
     ev.runAll();
     input.remove();
     el.classList.remove('lg-input-wrapper');
+    (el as HTMLElement).style.transform = '';
   });
 
   const ev = makeCleanupTracker();
@@ -840,18 +877,25 @@ export function createLiquidInput(
 class LiquidDialHandleImpl extends EventEmitter<LiquidDialEventMap> implements LiquidDialHandle {
   readonly element: Element;
   private _angle: number;
+  private readonly _setAngle: (v: number) => void;
   private readonly _cleanup: () => void;
-  constructor(element: Element, initial: number, cleanup: () => void) {
+  constructor(
+    element: Element,
+    initial: number,
+    setAngle: (v: number) => void,
+    cleanup: () => void,
+  ) {
     super();
     this.element = element;
     this._angle = initial;
+    this._setAngle = setAngle;
     this._cleanup = cleanup;
   }
   get angle(): number {
     return this._angle;
   }
   set angle(v: number) {
-    this._angle = v;
+    this._setAngle(v);
   }
   /** @internal */ _syncAngle(v: number) {
     this._angle = v;
@@ -876,9 +920,14 @@ export function createLiquidDial(
 
   const knob = document.createElement('div');
   knob.className = 'lg-dial-knob';
+  // Only the rotor turns. Rotating the knob would rotate the glass layer too, and
+  // Chromium stops rendering SVG backdrop filters on rotated elements.
+  const rotor = document.createElement('div');
+  rotor.className = 'lg-dial-rotor';
   const indicator = document.createElement('div');
   indicator.className = 'lg-dial-indicator';
-  knob.appendChild(indicator);
+  rotor.appendChild(indicator);
+  knob.appendChild(rotor);
   el.appendChild(knob);
 
   const glass = createLiquidGlass(knob, {
@@ -904,7 +953,8 @@ export function createLiquidDial(
     sp.scale.setTarget(dragging ? 1.05 : 1);
     const a = sp.angle.update(DT),
       sc = sp.scale.update(DT);
-    (knob as HTMLElement).style.transform = `scale(${sc}) rotate(${a}deg)`;
+    knob.style.transform = `scale(${sc})`;
+    rotor.style.transform = `rotate(${a}deg)`;
     glass._setScale(glass._getMaxDisp() * sc);
     if (!Object.values(sp).every((s) => s.isSettled())) af = requestAnimationFrame(loop);
     else af = null;
@@ -921,13 +971,23 @@ export function createLiquidDial(
     );
   }
 
-  const handle = new LiquidDialHandleImpl(el, initAngle, () => {
-    if (af !== null) cancelAnimationFrame(af);
-    glass.destroy();
-    ev.runAll();
-    knob.remove();
-    el.classList.remove('lg-dial');
-  });
+  const handle = new LiquidDialHandleImpl(
+    el,
+    initAngle,
+    (v) => {
+      currentAngle = v;
+      sp.angle.setTarget(v);
+      handle._syncAngle(v);
+      kick();
+    },
+    () => {
+      if (af !== null) cancelAnimationFrame(af);
+      glass.destroy();
+      ev.runAll();
+      knob.remove();
+      el.classList.remove('lg-dial');
+    },
+  );
 
   const ev = makeCleanupTracker();
   ev.add(knob, 'pointerdown', (e: Event) => {
@@ -949,10 +1009,12 @@ export function createLiquidDial(
     handle._emit('change', { angle: currentAngle, element: el });
     kick();
   });
-  ev.add(knob, 'pointerup', () => {
+  const endDrag = () => {
     dragging = false;
     kick();
-  });
+  };
+  ev.add(knob, 'pointerup', endDrag);
+  ev.add(knob, 'pointercancel', endDrag);
 
   af = requestAnimationFrame(loop);
   return handle;
@@ -1018,6 +1080,16 @@ export function createLiquidTooltip(
   const { text = '', ...glassOpts } = options;
 
   el.classList.add('lg-tooltip');
+  const style = (el as HTMLElement).style;
+  const originalStyle = {
+    position: style.position,
+    bottom: style.bottom,
+    left: style.left,
+    transformOrigin: style.transformOrigin,
+    transform: style.transform,
+    opacity: style.opacity,
+  };
+  const ownsText = !el.querySelector('.lg-tooltip-text');
   (el as HTMLElement).style.cssText +=
     ';position:absolute;bottom:calc(100% + 14px);left:50%;transform-origin:bottom center;';
 
@@ -1080,7 +1152,9 @@ export function createLiquidTooltip(
     if (af !== null) cancelAnimationFrame(af);
     glass.destroy();
     ev.runAll();
+    if (ownsText) textEl.remove();
     el.classList.remove('lg-tooltip');
+    Object.assign(style, originalStyle);
   });
   (handle as LiquidTooltipHandleImpl).toggle = function () {
     if (visible) {
@@ -1201,7 +1275,6 @@ export function createLiquidTextarea(
   let af: number | null = null;
 
   function loop() {
-    sp.sc.setTarget(1);
     sp.sx.setTarget(1);
     sp.sy.setTarget(1);
     const s = sp.sc.update(DT),
@@ -1431,7 +1504,6 @@ export function createLiquidSelect(
   let af: number | null = null;
 
   function loop() {
-    sp.sc.setTarget(1);
     const s = sp.sc.update(DT),
       cv = sp.cv.update(DT);
     (el as HTMLElement).style.transform = `scale(${s})`;
@@ -1556,8 +1628,9 @@ export function createLiquidCheckbox(
 
   el.appendChild(box);
 
+  let labelEl: HTMLSpanElement | null = null;
   if (label) {
-    const labelEl = document.createElement('span');
+    labelEl = document.createElement('span');
     labelEl.className = 'lg-checkbox-label-text';
     labelEl.textContent = label;
     el.appendChild(labelEl);
@@ -1616,6 +1689,7 @@ export function createLiquidCheckbox(
     glass.destroy();
     ev.runAll();
     box.remove();
+    labelEl?.remove();
     el.classList.remove('lg-checkbox');
     el.removeAttribute('role');
     el.removeAttribute('tabindex');
@@ -1730,6 +1804,7 @@ export function createLiquidProgress(
       glass.destroy();
       fill.remove();
       el.classList.remove('lg-progress');
+      (el as HTMLElement).style.transform = '';
     },
   );
 
@@ -2037,7 +2112,6 @@ export function createLiquidFileUpload(
   let af: number | null = null;
 
   function loop() {
-    sp.setTarget(1);
     const s = sp.update(DT);
     (el as HTMLElement).style.transform = `scale(${s})`;
     glass._setScale(glass._getMaxDisp() * s);
@@ -2334,7 +2408,6 @@ export function createLiquidDatePicker(
   let isOpen = false;
 
   function loop() {
-    sp.setTarget(1);
     const s = sp.update(DT);
     (el as HTMLElement).style.transform = `scale(${s})`;
     glass._setScale(glass._getMaxDisp() * s);

@@ -41,6 +41,8 @@ npx serve .
 
 # 5 — Run the test suite
 npm test
+npx playwright install --only-shell chromium   # first time only
+npm run test:browser              # component tests, needs a build
 
 # 6 — Type-check without emitting
 npm run typecheck
@@ -70,7 +72,7 @@ src/              TypeScript source
   index.ts        Public re-exports
 styles/           CSS (custom properties, component base styles)
 dist/             Built output — generated, not committed
-tests/            Node.js unit tests (math/physics only; no DOM)
+tests/            run-tests.cjs (math, packaging) and browser-tests.cjs (components)
 demo/             Standalone HTML showcase
 ```
 

@@ -1,14 +1,14 @@
 {
   "$schema": "https://ui.shadcn.com/schema/registry.json",
-  "name": "acme",
-  "homepage": "https://acme.com",
+  "name": "avenra",
+  "homepage": "https://docs.avenra.online/docs/liquid-glass/getting-started",
   "items": [
     {
       "name": "liquid-button",
       "type": "registry:ui",
       "title": "Button",
       "description": "A liquid glass button.",
-      "dependency": ["@avenra/liquid-glass"],
+      "dependencies": ["@avenra/liquid-glass"],
       "files": [
         {
           "path": "registry/components/button/index.tsx",
@@ -22,7 +22,7 @@
       "type": "registry:ui",
       "title": "Slider",
       "description": "A liquid glass slider.",
-      "dependency": ["@avenra/liquid-glass"],
+      "dependencies": ["@avenra/liquid-glass"],
       "files": [
         {
           "path": "registry/components/slider/index.tsx",
@@ -36,7 +36,7 @@
       "type": "registry:ui",
       "title": "Switch",
       "description": "A liquid glass switch.",
-      "dependency": ["@avenra/liquid-glass"],
+      "dependencies": ["@avenra/liquid-glass"],
       "files": [
         {
           "path": "registry/components/switch/index.tsx",

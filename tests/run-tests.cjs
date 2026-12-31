@@ -94,4 +94,20 @@ test('larger glassThickness → larger maxDisp', () => {
   assert.ok(thick > thin, `Expected thick(${thick}) > thin(${thin})`);
 });
 
+test('package entry points load by name in Node', () => {
+  const { execFileSync } = require('child_process');
+  // Newer Node versions guess the module kind; turn that off to match Node 18.
+  const flag = '--experimental-detect-module';
+  const args = process.allowedNodeEnvironmentFlags.has(flag)
+    ? ['--no-experimental-detect-module']
+    : [];
+  const run = (type, code) =>
+    execFileSync(process.execPath, [...args, `--input-type=${type}`, '-e', code], {
+      cwd: require('path').join(__dirname, '..'),
+      stdio: 'pipe',
+    });
+  run('module', "import { Spring } from '@avenra/liquid-glass'; new Spring(1);");
+  run('commonjs', "new (require('@avenra/liquid-glass').Spring)(1);");
+});
+
 console.log(`\n${passed} test(s) passed`);
