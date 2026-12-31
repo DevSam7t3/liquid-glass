@@ -7,6 +7,27 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [1.2.1] - 2026-12-31
+
+### Fixed
+
+- `destroy()` now removes everything each component injected and resets its inline styles. This also fixes the React switch and slider not responding under `StrictMode`
+- `init()` reads `data-min`, `data-max` and `data-value` as numbers for slider, dial and progress, and leaves them untouched elsewhere. Previously a slider with `data-min="0"` started at its maximum, text such as `"2025 Main St"` became `2025`, and date pickers with a preset date failed to render
+- `init()` can initialise an element again after its handle was destroyed
+- Refraction now works on pill shapes (`border-radius: 9999px`), percentage radii and square corners
+- Native ESM imports work on every supported Node version (new `dist/liquid-glass.mjs` entry)
+- TypeScript resolves `@avenra/liquid-glass/styles`
+- shadcn registry items now install `@avenra/liquid-glass` automatically
+- Focus/open spring now plays on input, textarea, select, file upload and date picker
+- Slider: clicking the track moves the thumb, and decimal steps no longer produce values like `0.30000000000000004`
+- Setting `dial.angle` turns the knob
+- Cursor orb grows only over interactive elements, instead of staying enlarged after entering the container
+- Text and other content inside `createLiquidGlass()` elements stays sharp instead of being refracted by its own glass
+- Cursor orb is centred on the pointer whatever the container's layout
+- Dial keeps its glass effect while turned
+- Buttons no longer block touch scrolling
+- Slider and dial no longer get stuck when the browser cancels a touch drag
+
 ## [1.2.0] - 2026-06-15
 
 ### Added
@@ -55,7 +76,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Spring physics engine (`Spring` class) exposed as a low-level export
 - Full low-level API: `compute1D`, `compute2D`, `computeSpecular`, `buildMaps`, `createFilterSVG`, `setScale`
 
-[unreleased]: https://github.com/DevSam7t3/liquid-glass/compare/v1.2.0...HEAD
+[unreleased]: https://github.com/DevSam7t3/liquid-glass/compare/v1.2.1...HEAD
+[1.2.1]: https://github.com/DevSam7t3/liquid-glass/compare/v1.2.0...v1.2.1
 [1.2.0]: https://github.com/DevSam7t3/liquid-glass/compare/v1.1.0...v1.2.0
 [1.1.0]: https://github.com/DevSam7t3/liquid-glass/compare/v1.0.0...v1.1.0
 [1.0.0]: https://github.com/DevSam7t3/liquid-glass/releases/tag/v1.0.0

@@ -17,6 +17,7 @@ import {
 import type {
   AnyHandle,
   InitOptions,
+  LiquidGlassHandle,
   LiquidGlassOptions,
   LiquidButtonOptions,
   LiquidSwitchOptions,
@@ -35,13 +36,19 @@ import type {
 
 const DONE = '_lgInit';
 
-function parseDataset(ds: DOMStringMap): Record<string, unknown> {
+/**
+ * @param numericRange  true for components whose value/min/max are numbers (slider, dial,
+ *                      progress). Everywhere else they are kept verbatim, so text such as
+ *                      "2025 Main St" and ISO dates survive.
+ */
+function parseDataset(ds: DOMStringMap, numericRange: boolean): Record<string, unknown> {
   const out: Record<string, unknown> = {};
   const str = (k: string) => {
     if (ds[k] != null) out[k] = ds[k];
   };
   const num = (k: string) => {
-    if (ds[k] != null) out[k] = parseFloat(ds[k] as string);
+    const n = parseFloat(ds[k] ?? '');
+    if (!Number.isNaN(n)) out[k] = n;
   };
   const bool = (k: string) => {
     if (ds[k] != null) out[k] = ds[k] !== 'false';
@@ -53,16 +60,12 @@ function parseDataset(ds: DOMStringMap): Record<string, unknown> {
   str('profile');
   str('filterMode');
   str('accept');
-  str('min');
-  str('max');
+  const range = numericRange ? num : str;
+  range('min');
+  range('max');
+  range('value');
   bool('checked');
   bool('multiple');
-  // Parse value as a number when it looks numeric, otherwise keep as string
-  // (needed so select/radio data-value="opt-id" works alongside slider data-value="50")
-  if (ds['value'] != null) {
-    const n = parseFloat(ds['value'] as string);
-    out['value'] = isNaN(n) ? ds['value'] : n;
-  }
   num('step');
   num('rows');
   num('size');
@@ -88,7 +91,6 @@ function parseDataset(ds: DOMStringMap): Record<string, unknown> {
  * <div    data-liquid-glass   data-bezel-width="24"></div>
  * <div    data-liquid-cursor></div>
  * <div    data-liquid-input   data-placeholder="Search…"></div>
- * <div    data-liquid-search  data-placeholder="Search…" data-debounce="300"></div>
  * <div    data-liquid-datepicker data-placeholder="Pick a date" data-min="2025-01-01"></div>
  * <div    data-liquid-radio></div>
  * <div    data-liquid-file-upload data-accept="image/*" data-multiple="true"></div>
@@ -107,15 +109,21 @@ export function init(options: InitOptions = {}): AnyHandle[] {
   function apply<T extends HTMLElement>(
     selector: string,
     factory: (el: T, opts: Record<string, unknown>) => AnyHandle,
+    numericRange = false,
   ) {
     root.querySelectorAll<T>(selector).forEach((el) => {
       if ((el as unknown as Record<string, unknown>)[DONE]) return;
       (el as unknown as Record<string, unknown>)[DONE] = true;
       try {
-        const opts = parseDataset(el.dataset);
+        const opts = parseDataset(el.dataset, numericRange);
         const handle = factory(el, opts);
         (el as unknown as Record<string, unknown>)._liquidGlassHandle = handle;
         handles.push(handle);
+        // Let a later init() pick the element up again once it has been destroyed.
+        (handle as LiquidGlassHandle).on('destroy', () => {
+          delete (el as unknown as Record<string, unknown>)[DONE];
+          delete (el as unknown as Record<string, unknown>)._liquidGlassHandle;
+        });
       } catch (e) {
         console.warn('[liquid-glass] init failed on element:', el, e);
       }
@@ -124,7 +132,11 @@ export function init(options: InitOptions = {}): AnyHandle[] {
 
   apply('[data-liquid-button]', (el, opts) => createLiquidButton(el, opts as LiquidButtonOptions));
   apply('[data-liquid-switch]', (el, opts) => createLiquidSwitch(el, opts as LiquidSwitchOptions));
-  apply('[data-liquid-slider]', (el, opts) => createLiquidSlider(el, opts as LiquidSliderOptions));
+  apply(
+    '[data-liquid-slider]',
+    (el, opts) => createLiquidSlider(el, opts as LiquidSliderOptions),
+    true,
+  );
   apply('[data-liquid-cursor]', (el, opts) => createLiquidCursor(el, opts as LiquidCursorOptions));
   apply('[data-liquid-input]', (el, opts) => createLiquidInput(el, opts as LiquidInputOptions));
   apply('[data-liquid-textarea]', (el, opts) =>
@@ -141,9 +153,11 @@ export function init(options: InitOptions = {}): AnyHandle[] {
   apply('[data-liquid-datepicker]', (el, opts) =>
     createLiquidDatePicker(el, opts as LiquidDatePickerOptions),
   );
-  apply('[data-liquid-dial]', (el, opts) => createLiquidDial(el, opts as LiquidDialOptions));
-  apply('[data-liquid-progress]', (el, opts) =>
-    createLiquidProgress(el, opts as LiquidProgressOptions),
+  apply('[data-liquid-dial]', (el, opts) => createLiquidDial(el, opts as LiquidDialOptions), true);
+  apply(
+    '[data-liquid-progress]',
+    (el, opts) => createLiquidProgress(el, opts as LiquidProgressOptions),
+    true,
   );
   apply('[data-liquid-glass]', (el, opts) => createLiquidGlass(el, opts as LiquidGlassOptions));
 

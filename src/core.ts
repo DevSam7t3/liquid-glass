@@ -38,10 +38,18 @@ export function resolveEl(target: string | Element): Element {
   throw new Error(`Liquid Glass: invalid target — expected a CSS selector or Element`);
 }
 
-function readRadius(el: Element, override: number | null | undefined): number {
+function readRadius(
+  el: Element,
+  override: number | null | undefined,
+  w: number,
+  h: number,
+): number {
   if (override != null) return override;
-  const r = parseFloat(getComputedStyle(el).borderTopLeftRadius);
-  return Number.isFinite(r) ? r : 0;
+  const css = getComputedStyle(el).borderTopLeftRadius;
+  const r = parseFloat(css);
+  if (!Number.isFinite(r)) return 0;
+  // Computed percentages stay percentages, e.g. `border-radius: 50%`.
+  return css.trim().split(/\s+/)[0].endsWith('%') ? (r / 100) * Math.min(w, h) : r;
 }
 
 // ─── Handle implementation ────────────────────────────────────────────────────
@@ -128,11 +136,17 @@ export function createLiquidGlass(
   const useBackdrop = supportsBackdropFilter();
   const filterId = nextFilterId();
 
-  const getSize = () => ({
-    w: opts.width || 0 || el.clientWidth || 100,
-    h: opts.height || 0 || el.clientHeight || 100,
-    r: readRadius(el, opts.radius),
-  });
+  // Own stacking context: keeps the z-index: -1 glass layer above the element's
+  // background instead of letting it fall behind the element.
+  const style = (el as HTMLElement).style;
+  const originalIsolation = style.isolation;
+  style.isolation = 'isolate';
+
+  const getSize = () => {
+    const w = opts.width || el.clientWidth || 100;
+    const h = opts.height || el.clientHeight || 100;
+    return { w, h, r: readRadius(el, opts.radius, w, h) };
+  };
 
   const { w, h, r } = getSize();
 
@@ -200,6 +214,7 @@ export function createLiquidGlass(
       svg.remove();
       el.querySelector('.lg-inner')?.remove();
       el.querySelector('.lg-clone')?.remove();
+      style.isolation = originalIsolation;
     },
     rebuild,
   );

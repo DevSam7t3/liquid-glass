@@ -11,14 +11,30 @@ const tsNoDecl = typescript({
   tsconfigOverride: { compilerOptions: { declaration: false } },
 });
 
+// Type entry for ESM consumers. Node decides the module kind from the file extension.
+const esmTypes = {
+  name: 'esm-types',
+  generateBundle() {
+    this.emitFile({
+      type: 'asset',
+      fileName: 'types/index.d.mts',
+      source: "export * from './index.js';\n",
+    });
+  },
+};
+
 const base = [resolve(), commonjs()];
 
 export default [
   // ESM — generates .d.ts declarations in dist/types/
   {
     input: 'src/index.ts',
-    output: { file: 'dist/liquid-glass.esm.js', format: 'esm', sourcemap: true },
-    plugins: [...base, tsDecl],
+    // .mjs is what Node's ESM loader needs; .esm.js stays for bundlers and existing CDN links.
+    output: [
+      { file: 'dist/liquid-glass.mjs', format: 'esm', sourcemap: true },
+      { file: 'dist/liquid-glass.esm.js', format: 'esm', sourcemap: false },
+    ],
+    plugins: [...base, tsDecl, esmTypes],
   },
   // CJS — for Node / require()
   {

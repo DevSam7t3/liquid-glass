@@ -66,22 +66,61 @@ export function maxDisp(map1D: number[]): number {
   return Math.max(...map1D.map(Math.abs));
 }
 
+// ─── Shape sampling ──────────────────────────────────────────────────────────
+
+/** Below this radius the shape is treated as a plain rectangle. */
+const SQUARE_RADIUS = 1;
+
+/** Match CSS: a corner radius can never exceed half of the shorter side. */
+function clampRadius(radius: number, w: number, h: number): number {
+  return Math.max(0, Math.min(radius, w / 2, h / 2));
+}
+
+/** Distance to the nearest straight edge plus that edge's outward normal. */
+function nearestEdge(x: number, y: number, w: number, h: number) {
+  const left = x + 0.5;
+  const right = w - x - 0.5;
+  const top = y + 0.5;
+  const bottom = h - y - 0.5;
+  const inset = Math.min(left, right, top, bottom);
+  if (inset === left) return { inset, nx: -1, ny: 0 };
+  if (inset === right) return { inset, nx: 1, ny: 0 };
+  if (inset === top) return { inset, nx: 0, ny: -1 };
+  return { inset, nx: 0, ny: 1 };
+}
+
 // ─── 2-D displacement map ────────────────────────────────────────────────────
 
 export function compute2D(
   w: number,
   h: number,
-  radius: number,
+  cornerRadius: number,
   bezelWidth: number,
   md: number,
   map1D: number[],
 ): ImageData {
   const img = new ImageData(w, h);
+  const radius = clampRadius(cornerRadius, w, h);
 
   for (let i = 0; i < img.data.length; i += 4) {
     img.data[i] = 128;
     img.data[i + 1] = 128;
     img.data[i + 3] = 255;
+  }
+
+  if (radius < SQUARE_RADIUS) {
+    for (let y = 0; y < h; y++) {
+      for (let x = 0; x < w; x++) {
+        const { inset, nx, ny } = nearestEdge(x, y, w, h);
+        if (inset >= bezelWidth) continue;
+        const bIdx = Math.min(Math.floor((inset / bezelWidth) * map1D.length), map1D.length - 1);
+        const amount = md > 0 ? (map1D[bIdx] ?? 0) / md : 0;
+        const idx = (y * w + x) * 4;
+        img.data[idx] = 128 - nx * amount * 127;
+        img.data[idx + 1] = 128 - ny * amount * 127;
+      }
+    }
+    return img;
   }
 
   const rSq = radius * radius;
@@ -119,12 +158,28 @@ export function compute2D(
 export function computeSpecular(
   w: number,
   h: number,
-  radius: number,
+  cornerRadius: number,
   _bezelWidth: number,
 ): ImageData {
   const img = new ImageData(w, h);
+  const radius = clampRadius(cornerRadius, w, h);
   const sVecX = Math.cos(Math.PI / 3);
   const sVecY = Math.sin(Math.PI / 3);
+  if (radius < SQUARE_RADIUS) {
+    for (let y = 0; y < h; y++) {
+      for (let x = 0; x < w; x++) {
+        const { inset, nx, ny } = nearestEdge(x, y, w, h);
+        if (inset >= 1.5) continue;
+        const cf = Math.abs(nx * sVecX + -ny * sVecY) * Math.sqrt(1 - (1 - inset / 1.5) ** 2);
+        const c = 255 * cf;
+        const idx = (y * w + x) * 4;
+        img.data[idx] = img.data[idx + 1] = img.data[idx + 2] = c;
+        img.data[idx + 3] = c * cf;
+      }
+    }
+    return img;
+  }
+
   const rSq = radius * radius;
   const rp1Sq = (radius + 1) ** 2;
   const rmSSq = Math.max(0, (radius - 1.5) ** 2);
